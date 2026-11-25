@@ -1,0 +1,17 @@
+# .NET build outputs
+bin/
+obj/
+
+# Visual Studio / user-specific
+.vs/
+*.user
+*.suo
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="../Athena_Core/Athena_Core.csproj" />
+  <Project Path="Athena_UI/Athena_UI.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
+</Solution>
