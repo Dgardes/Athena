@@ -1,0 +1,86 @@
+using System.Text.Json.Nodes;
+
+namespace Athena_Core.Core;
+
+/// <summary>Normalized user input (Input Layer).</summary>
+public sealed record UserRequest(string Text, DateTimeOffset ReceivedAt);
+
+public enum ChatRole { User, Assistant, Tool }
+
+public sealed record ToolCall(string Id, string Name, JsonObject Arguments);
+
+public sealed record ToolResult(string CallId, string Name, bool Success, string Content);
+
+/// <param name="ProviderState">
+/// Opaque data a provider needs to replay its own turn (e.g. reasoning signatures).
+/// Only the provider that produced it reads it.
+/// </param>
+public sealed record ChatMessage(
+    ChatRole Role,
+    string? Text = null,
+    IReadOnlyList<ToolCall>? ToolCalls = null,
+    IReadOnlyList<ToolResult>? ToolResults = null,
+    object? ProviderState = null);
+
+/// <param name="Parameters">JSON Schema of the tool arguments.</param>
+public sealed record ToolDefinition(string Name, string Description, JsonObject Parameters);
+
+public sealed record LLMSettings
+{
+    /// <summary>Null means "use the model default".</summary>
+    public double? Temperature { get; init; }
+
+    public int? MaxOutputTokens { get; init; }
+}
+
+public sealed record TokenUsage(int Input, int Output, int Total)
+{
+    public static TokenUsage Zero { get; } = new(0, 0, 0);
+
+    public static TokenUsage operator +(TokenUsage a, TokenUsage b) =>
+        new(a.Input + b.Input, a.Output + b.Output, a.Total + b.Total);
+}
+
+/// <param name="RetryDelay">Time spent waiting between retries; excluded from latency metrics.</param>
+public sealed record LLMResponse(ChatMessage Message, TokenUsage Usage, TimeSpan RetryDelay = default);
+
+public sealed class LLMException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Relevant slice of long-term memory, already formatted as text lines.</summary>
+public sealed record MemorySnapshot(
+    IReadOnlyList<string> People,
+    IReadOnlyList<string> Episodes,
+    IReadOnlyList<string> UpcomingEvents)
+{
+    public static MemorySnapshot Empty { get; } = new([], [], []);
+
+    public bool IsEmpty => People.Count == 0 && Episodes.Count == 0 && UpcomingEvents.Count == 0;
+}
+
+public sealed record Episode(DateTimeOffset Timestamp, string UserText, string AssistantText);
+
+public sealed record ModuleResult(bool Success, string Content)
+{
+    public static ModuleResult Ok(string content) => new(true, content);
+
+    public static ModuleResult Fail(string error) => new(false, error);
+}
+
+public sealed record CalendarEvent(
+    string Id,
+    string Title,
+    DateTime Start,
+    DateTime End,
+    IReadOnlyList<string> Participants);
+
+public sealed record Reminder(string Id, string Text, DateTime At, bool Delivered = false);
+
+public sealed record ToolInvocation(string ModuleId, string ToolName, string Arguments, bool Success, string Result);
+
+public sealed record AssistantResponse(
+    string Text,
+    IReadOnlyList<ToolInvocation> ToolInvocations,
+    TokenUsage Usage,
+    TimeSpan Duration,
+    TimeSpan RetryDelay,
+    int ModelCalls);

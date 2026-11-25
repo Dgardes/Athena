@@ -1,0 +1,82 @@
+using System.Text.Json.Nodes;
+
+namespace Athena_Core.Core;
+
+public interface ILLMProvider
+{
+    string ProviderId { get; }
+
+    string ModelName { get; }
+
+    Task<LLMResponse> SendAsync(
+        string systemPrompt,
+        IReadOnlyList<ChatMessage> history,
+        IReadOnlyList<ToolDefinition> tools,
+        LLMSettings settings,
+        CancellationToken ct = default);
+}
+
+public interface IMemoryService
+{
+    Task<MemorySnapshot> GetRelevantContextAsync(string query, CancellationToken ct = default);
+
+    Task StoreEpisodeAsync(Episode episode, CancellationToken ct = default);
+}
+
+/// <summary>Key-value storage; keys are hierarchical, e.g. "people/42".</summary>
+public interface IStorageProvider
+{
+    Task<T?> GetAsync<T>(string key, CancellationToken ct = default);
+
+    Task SetAsync<T>(string key, T value, CancellationToken ct = default);
+
+    /// <summary>All values whose key starts with the prefix and that match the predicate.</summary>
+    Task<IReadOnlyList<T>> QueryAsync<T>(string keyPrefix, Func<T, bool>? predicate = null, CancellationToken ct = default);
+
+    Task DeleteAsync(string key, CancellationToken ct = default);
+}
+
+public interface IModule
+{
+    string Id { get; }
+
+    string Name { get; }
+
+    IReadOnlyList<ToolDefinition> GetTools();
+
+    Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default);
+}
+
+public interface IModuleContext
+{
+    IMemoryService Memory { get; }
+
+    IStorageProvider Storage { get; }
+
+    /// <summary>Returns a failed result when the module or tool is not available.</summary>
+    Task<ModuleResult> CallModuleAsync(string moduleId, string toolName, JsonObject parameters, CancellationToken ct = default);
+
+    Task NotifyAsync(string message, CancellationToken ct = default);
+}
+
+public interface ICalendarProvider
+{
+    Task AddAsync(CalendarEvent calendarEvent, CancellationToken ct = default);
+
+    /// <summary>Events overlapping [from, to), ordered by start.</summary>
+    Task<IReadOnlyList<CalendarEvent>> GetAsync(DateTime from, DateTime to, CancellationToken ct = default);
+
+    Task<bool> RemoveAsync(string eventId, CancellationToken ct = default);
+}
+
+/// <summary>Delivers notifications to the user; implemented by each client.</summary>
+public interface INotificationService
+{
+    Task NotifyAsync(string message, CancellationToken ct = default);
+}
+
+public interface IReminderMonitor
+{
+    /// <summary>Notifies about reminders that became due and marks them as delivered.</summary>
+    Task<int> DeliverDueAsync(CancellationToken ct = default);
+}
