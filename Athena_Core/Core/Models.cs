@@ -73,7 +73,7 @@ public sealed record CalendarEvent(
     DateTime End,
     IReadOnlyList<string> Participants);
 
-public sealed record Reminder(string Id, string Text, DateTime At, bool Delivered = false);
+public sealed record Reminder(string Id, string Text, DateTime At, bool Delivered = false, string? EventId = null);
 
 public sealed record ToolInvocation(string ModuleId, string ToolName, string Arguments, bool Success, string Result);
 

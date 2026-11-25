@@ -1,0 +1,194 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Athena_Core.Core;
+using static Athena_Core.Modules.ToolSupport;
+
+namespace Athena_Core.Modules.People;
+
+/// <summary>People Graph: long-term memory about people and past interactions.</summary>
+public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock)
+    : IModule, IMemoryService, IPeopleDirectory
+{
+    private const string PeoplePrefix = "people/";
+    private const string EpisodePrefix = "episodes/";
+    private const int MaxEpisodes = 5;
+    private const int MaxUpcomingEvents = 20;
+    private const int UpcomingDays = 14;
+
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("uk-UA");
+
+    /// <summary>An episode together with the people it mentions.</summary>
+    private sealed record StoredEpisode(DateTimeOffset Timestamp, string UserText, string AssistantText, List<string> PersonIds);
+
+    public string Id => ModuleIds.People;
+
+    public string Name => "People Graph";
+
+    public IReadOnlyList<ToolDefinition> GetTools() =>
+    [
+        Tool("find_person",
+            "Знайти людину в People Graph за ім'ям, прізвиськом, типом зв'язку або вподобанням.",
+            ("query", Text("Ім'я, прізвисько, тип зв'язку (замовник, колега, друг) або ключове слово"), true)),
+        Tool("save_person",
+            "Додати нову людину або оновити дані наявної.",
+            ("name", Text("Ім'я та прізвище"), true),
+            ("nickname", Text("Як користувач називає цю людину"), false),
+            ("phone", Text("Телефон"), false),
+            ("email", Text("Електронна пошта"), false),
+            ("telegram", Text("Telegram"), false),
+            ("birthday", Text("День народження, yyyy-MM-dd"), false),
+            ("relation", Text("Ким доводиться користувачу: друг, колега, замовник тощо"), false),
+            ("notes", Text("Нотатки"), false)),
+        Tool("add_person_fact",
+            "Запам'ятати новий факт або вподобання про вже відому людину.",
+            ("name", Text("Ім'я людини"), true),
+            ("fact", Text("Факт або вподобання"), true))
+    ];
+
+    public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
+        toolName switch
+        {
+            "find_person" => FindPersonAsync(parameters, ct),
+            "save_person" => SavePersonAsync(parameters, ct),
+            "add_person_fact" => AddFactAsync(parameters, ct),
+            _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
+        };
+
+    public Task<IReadOnlyList<Person>> GetAllAsync(CancellationToken ct = default) =>
+        storage.QueryAsync<Person>(PeoplePrefix, ct: ct);
+
+    public Task SaveAsync(Person person, CancellationToken ct = default) =>
+        storage.SetAsync(PeoplePrefix + person.Id, person, ct);
+
+    /// <summary>Matches by name and relation first; keywords are used only when nobody was named.</summary>
+    public async Task<IReadOnlyList<Person>> SearchAsync(string query, CancellationToken ct = default)
+    {
+        var people = await GetAllAsync(ct);
+        var tokens = TextMatching.Tokenize(query);
+
+        var named = people.Where(p => IsMentioned(p, tokens)).ToList();
+        if (named.Count > 0)
+            return named;
+
+        var related = people.Where(p => p.Relations.Any(r => TextMatching.MentionsName(tokens, r.Type))).ToList();
+        if (related.Count > 0)
+            return related;
+
+        var keywords = TextMatching.Keywords(query);
+        return people.Where(p => TextMatching.ContainsAnyKeyword(Describe(p), keywords)).ToList();
+    }
+
+    public async Task<MemorySnapshot> GetRelevantContextAsync(string query, CancellationToken ct = default)
+    {
+        var people = await SearchAsync(query, ct);
+        var ids = people.Select(p => p.Id).ToHashSet();
+        var keywords = TextMatching.Keywords(query);
+
+        var episodes = await storage.QueryAsync<StoredEpisode>(
+            EpisodePrefix,
+            e => e.PersonIds.Any(ids.Contains) || TextMatching.ContainsAnyKeyword(e.UserText, keywords),
+            ct);
+
+        var now = clock.GetLocalNow().DateTime;
+        var events = await calendar.GetAsync(now, now.Date.AddDays(UpcomingDays), ct);
+
+        return new MemorySnapshot(
+            people.Select(Describe).ToList(),
+            episodes.OrderBy(e => e.Timestamp).TakeLast(MaxEpisodes)
+                .Select(e => $"{e.Timestamp:yyyy-MM-dd}: {e.UserText} → {e.AssistantText}")
+                .ToList(),
+            events.Take(MaxUpcomingEvents)
+                .Select(e => $"{e.Start.ToString("yyyy-MM-dd ddd HH:mm", Culture)}–{e.End:HH:mm} {e.Title}")
+                .ToList());
+    }
+
+    public async Task StoreEpisodeAsync(Episode episode, CancellationToken ct = default)
+    {
+        var tokens = TextMatching.Tokenize(episode.UserText);
+        var mentioned = (await GetAllAsync(ct)).Where(p => IsMentioned(p, tokens)).Select(p => p.Id).ToList();
+
+        var key = $"{EpisodePrefix}{episode.Timestamp.UtcTicks:D19}-{NewId()}";
+        await storage.SetAsync(key, new StoredEpisode(episode.Timestamp, episode.UserText, episode.AssistantText, mentioned), ct);
+    }
+
+    private static bool IsMentioned(Person person, IReadOnlyList<string> tokens) =>
+        TextMatching.MentionsName(tokens, person.Name)
+        || (person.Nickname is not null && TextMatching.MentionsName(tokens, person.Nickname));
+
+    private static string Describe(Person person)
+    {
+        var parts = new List<string>
+        {
+            person.Nickname is null ? person.Name : $"{person.Name} («{person.Nickname}»)"
+        };
+        if (person.Relations.Count > 0)
+            parts.Add("зв'язок: " + string.Join(", ", person.Relations.Select(r => r.Since is null ? r.Type : $"{r.Type} з {r.Since:yyyy-MM-dd}")));
+        if (person.Preferences.Count > 0)
+            parts.Add("вподобання: " + string.Join("; ", person.Preferences));
+        if (person.Birthday is { } birthday)
+            parts.Add($"день народження: {birthday.ToString("d MMMM yyyy", Culture)}");
+        if (person.Phone is not null)
+            parts.Add($"телефон: {person.Phone}");
+        if (person.Email is not null)
+            parts.Add($"пошта: {person.Email}");
+        if (person.Telegram is not null)
+            parts.Add($"telegram: {person.Telegram}");
+        if (person.Notes is not null)
+            parts.Add($"нотатки: {person.Notes}");
+        return string.Join(" | ", parts);
+    }
+
+    private async Task<ModuleResult> FindPersonAsync(JsonObject args, CancellationToken ct)
+    {
+        var found = await SearchAsync(args.RequiredString("query"), ct);
+        return found.Count == 0
+            ? ModuleResult.Fail("Нікого не знайдено.")
+            : Result(found);
+    }
+
+    private async Task<ModuleResult> SavePersonAsync(JsonObject args, CancellationToken ct)
+    {
+        var name = args.RequiredString("name");
+        var existing = (await GetAllAsync(ct)).FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var person = existing ?? new Person(NewId(), name);
+
+        DateOnly? birthday = null;
+        if (args.OptionalString("birthday") is { } text)
+        {
+            birthday = DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? date
+                : throw new ArgumentException($"Некоректна дата народження: {text}. Формат: yyyy-MM-dd.");
+        }
+
+        person = person with
+        {
+            Nickname = args.OptionalString("nickname") ?? person.Nickname,
+            Phone = args.OptionalString("phone") ?? person.Phone,
+            Email = args.OptionalString("email") ?? person.Email,
+            Telegram = args.OptionalString("telegram") ?? person.Telegram,
+            Birthday = birthday ?? person.Birthday,
+            Notes = args.OptionalString("notes") ?? person.Notes
+        };
+
+        if (args.OptionalString("relation") is { } relation && !person.Relations.Any(r => r.Type == relation))
+            person.Relations.Add(new Relation(Relation.User, relation, DateOnly.FromDateTime(clock.GetLocalNow().DateTime)));
+
+        await SaveAsync(person, ct);
+        return Result(person);
+    }
+
+    private async Task<ModuleResult> AddFactAsync(JsonObject args, CancellationToken ct)
+    {
+        var name = args.RequiredString("name");
+        var fact = args.RequiredString("fact");
+        var tokens = TextMatching.Tokenize(name);
+        var matches = (await GetAllAsync(ct)).Where(p => IsMentioned(p, tokens)).ToList();
+        if (matches.Count != 1)
+            return ModuleResult.Fail(matches.Count == 0 ? $"Людину «{name}» не знайдено." : $"Ім'я «{name}» неоднозначне.");
+
+        var person = matches[0];
+        person.Preferences.Add(fact);
+        await SaveAsync(person, ct);
+        return Result(person);
+    }
+}

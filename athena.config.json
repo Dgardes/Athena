@@ -1,0 +1,8 @@
+{
+  // Назви моделей задаються тут, а не в коді. Ключі — лише в змінних середовища.
+  "provider": "gemini",
+  "providers": {
+    "gemini": { "model": "gemini-3.8-flash", "apiKeyVariable": "GEMINI_API_KEY" },
+    "claude": { "model": "claude-opus-5-5", "apiKeyVariable": "ANTHROPIC_API_KEY" }
+  }
+}
