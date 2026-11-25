@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/Athena_UI/">
+    <Project Path="Athena_UI/Athena_UI/Athena_UI.csproj" />
+  </Folder>
+  <Project Path="Athena_Console/Athena_Console.csproj" />
+  <Project Path="Athena_Core/Athena_Core.csproj" />
+  <Project Path="Athena_Experiment/Athena_Experiment.csproj" />
+  <Project Path="Athena_Tests/Athena_Tests.csproj" />
+</Solution>
