@@ -17,6 +17,8 @@ const string Usage =
       --only S01,S02     лише вказані сценарії
       --interval <сек>   мінімальна пауза між викликами моделі (типово 8)
       --report           лише перебудувати results.csv і summary.md з results_raw.json
+      --out <тека>       писати результати в experiment/<тека> (типово в experiment)
+      --aggregate a,b,c  звести повтори з тек experiment/a, /b, /c у summary_<n>runs.md
     """;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -25,6 +27,8 @@ var fresh = false;
 var reportOnly = false;
 var interval = 8.0;
 HashSet<string>? only = null;
+string? outName = null;
+string[]? aggregate = null;
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -33,6 +37,8 @@ for (var i = 0; i < args.Length; i++)
         case "--report": reportOnly = true; break;
         case "--only" when i + 1 < args.Length: only = args[++i].Split(',').ToHashSet(StringComparer.OrdinalIgnoreCase); break;
         case "--interval" when i + 1 < args.Length: interval = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
+        case "--out" when i + 1 < args.Length: outName = args[++i]; break;
+        case "--aggregate" when i + 1 < args.Length: aggregate = args[++i].Split(','); break;
         default:
             Console.WriteLine(Usage);
             return 1;
@@ -57,18 +63,33 @@ if (root is null)
 }
 
 var folder = Path.Combine(root.FullName, "experiment");
-var rawPath = Path.Combine(folder, "results_raw.json");
-var csvPath = Path.Combine(folder, "results.csv");
-var summaryPath = Path.Combine(folder, "summary.md");
+var output = outName is null ? folder : Path.Combine(folder, outName);
+var rawPath = Path.Combine(output, "results_raw.json");
+var csvPath = Path.Combine(output, "results.csv");
+var summaryPath = Path.Combine(output, "summary.md");
 
 var set = JsonSerializer.Deserialize<ScenarioSet>(File.ReadAllText(Path.Combine(folder, "scenarios.json")), json)!;
+
+if (aggregate is not null)
+{
+    var runs = aggregate
+        .Select(name => (Name: name, Results: (IReadOnlyList<RunResult>)JsonSerializer.Deserialize<List<RunResult>>(
+            File.ReadAllText(Path.Combine(folder, name, "results_raw.json")), json)!))
+        .ToList();
+    var target = Path.Combine(folder, $"summary_{runs.Count}runs.md");
+    Aggregate.Write(target, set, runs);
+    Console.WriteLine($"Записано {target}");
+    return 0;
+}
+
+Directory.CreateDirectory(output);
 var results = !fresh && File.Exists(rawPath)
     ? JsonSerializer.Deserialize<List<RunResult>>(File.ReadAllText(rawPath), json)!
     : [];
 
 // The author may have filled in relevance scores: never overwrite them without a copy.
 if (File.Exists(csvPath))
-    File.Copy(csvPath, Path.Combine(folder, $"results_{DateTime.Now:yyyyMMdd_HHmmss}.bak.csv"), overwrite: true);
+    File.Copy(csvPath, Path.Combine(output,$"results_{DateTime.Now:yyyyMMdd_HHmmss}.bak.csv"), overwrite: true);
 
 if (reportOnly)
 {
@@ -106,6 +127,12 @@ foreach (var scenario in set.Scenarios.Where(s => only is null || only.Contains(
         catch (LLMException ex)
         {
             Console.WriteLine($"помилка: {ex.Message}");
+            if (ex.Message.Contains("API 429"))
+            {
+                Console.WriteLine($"Вичерпано квоту — зупиняюся. Виконано прогонів: {results.Count} із {set.Scenarios.Count * 2}.");
+                return 3;
+            }
+
             if (++failuresInRow >= 3)
             {
                 Console.WriteLine("Три помилки поспіль — зупиняюся. Повторний запуск продовжить із пропущених прогонів.");

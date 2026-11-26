@@ -64,6 +64,8 @@ dotnet run --project Athena_Experiment
 Сценарії — у `experiment/scenarios.json`. Результати: `experiment/results.csv` (колонку `relevance_1_5` заповнює автор), `experiment/summary.md`, повні дані — `experiment/results_raw.json`.
 
 - Повторний запуск виконує лише відсутні прогони (наприклад, після вичерпання ліміту).
+- `--out <тека>` — писати в `experiment/<тека>` (окремий повтор); `--aggregate a,b,c` — звести повтори з цих тек у `experiment/summary_3runs.md` (число — кількість тек).
+- За помилки квоти (429) стенд одразу зупиняється.
 - `--fresh` — усе спочатку; `--only S01,S02` — окремі сценарії; `--interval 8` — пауза між викликами моделі в секундах; `--report` — лише перебудувати звіти.
 - Перед перезаписом наявний `results.csv` копіюється у `results_<дата>.bak.csv`.
 

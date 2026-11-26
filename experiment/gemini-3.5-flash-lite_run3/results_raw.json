@@ -1,0 +1,448 @@
+[
+  {
+    "ScenarioId": "S01",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:20:07.5085135+02:00",
+    "Response": "Призначено зустріч із Вадимом на сьогодні, 26 листопада о 13:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 10274,
+    "RetryWaitMs": 15930,
+    "InputTokens": 3943,
+    "OutputTokens": 135,
+    "TotalTokens": 4078,
+    "ModelCalls": 3,
+    "ToolCalls": [
+      "find_free_slot {\"date_from\":\"2026-11-26\",\"duration_minutes\":60,\"date_to\":\"2026-11-29\"} → ok",
+      "create_event {\"participants\":[\"Вадим\"],\"duration_minutes\":60,\"title\":\"Зустріч з Вадимом\",\"start\":\"2026-11-26T13:00\"} → ok"
+    ],
+    "CreatedEvents": [
+      "«Зустріч з Вадимом» 26.11 13:00–14:00"
+    ],
+    "CreatedReminders": [
+      "«Зустріч з Вадимом о 13:00» 26.11 12:00"
+    ]
+  },
+  {
+    "ScenarioId": "S01",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:20:43.554743+02:00",
+    "Response": "Зустріч із Вадимом Коваленком призначено на п'ятницю, 27 листопада, з 18:00 до 19:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 12073,
+    "RetryWaitMs": 23901,
+    "InputTokens": 7534,
+    "OutputTokens": 179,
+    "TotalTokens": 7713,
+    "ModelCalls": 3,
+    "ToolCalls": [
+      "find_free_slot {\"duration_minutes\":60,\"not_before\":\"18:00\",\"date_to\":\"2026-11-29\",\"time_of_day\":\"evening\",\"date_from\":\"2026-11-26\"} → ok",
+      "create_event {\"participants\":[\"Вадим Коваленко\"],\"title\":\"Зустріч з Вадимом Коваленком\",\"start\":\"2026-11-27T18:00\",\"duration_minutes\":60} → ok"
+    ],
+    "CreatedEvents": [
+      "«Зустріч з Вадимом Коваленком» 27.11 18:00–19:00"
+    ],
+    "CreatedReminders": [
+      "«Зустріч з Вадимом Коваленком о 18:00» 27.11 17:00"
+    ]
+  },
+  {
+    "ScenarioId": "S02",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:21:11.8018416+02:00",
+    "Response": "Заплановано подію «Код-рев'ю з Оленою» на 30 листопада 2026 року з 13:00 до 14:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 4248,
+    "RetryWaitMs": 23991,
+    "InputTokens": 4066,
+    "OutputTokens": 167,
+    "TotalTokens": 4233,
+    "ModelCalls": 3,
+    "ToolCalls": [
+      "find_free_slot {\"time_of_day\":\"any\",\"date_from\":\"2026-11-30\",\"duration_minutes\":60,\"date_to\":\"2026-12-06\"} → ok",
+      "create_event {\"title\":\"Код-рев'ю з Оленою\",\"participants\":[\"Олена\"],\"duration_minutes\":60,\"start\":\"2026-11-30T13:00\"} → ok"
+    ],
+    "CreatedEvents": [
+      "«Код-рев'ю з Оленою» 30.11 13:00–14:00"
+    ],
+    "CreatedReminders": [
+      "«Код-рев'ю з Оленою о 13:00» 30.11 12:00"
+    ]
+  },
+  {
+    "ScenarioId": "S02",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:21:40.0282132+02:00",
+    "Response": "Подію «Код-рев'ю з Оленою» заплановано на 3 грудня (четвер) о 09:00–09:30.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 4230,
+    "RetryWaitMs": 23988,
+    "InputTokens": 7388,
+    "OutputTokens": 186,
+    "TotalTokens": 7574,
+    "ModelCalls": 3,
+    "ToolCalls": [
+      "find_free_slot {\"time_of_day\":\"morning\",\"duration_minutes\":30,\"not_before\":\"09:00\",\"date_to\":\"2026-12-06\",\"date_from\":\"2026-11-30\"} → ok",
+      "create_event {\"title\":\"Код-рев'ю з Оленою\",\"duration_minutes\":30,\"reminder_minutes_before\":60,\"start\":\"2026-12-03T09:00\",\"participants\":[\"Олена Мельник\"]} → ok"
+    ],
+    "CreatedEvents": [
+      "«Код-рев'ю з Оленою» 03.12 09:00–09:30"
+    ],
+    "CreatedReminders": [
+      "«Код-рев'ю з Оленою о 09:00» 03.12 08:00"
+    ]
+  },
+  {
+    "ScenarioId": "S03",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:22:00.9621564+02:00",
+    "Response": "Подію «Стоматолог» створено на 28 листопада о 16:00. Нагадування встановлено на 15:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 4935,
+    "RetryWaitMs": 15992,
+    "InputTokens": 2374,
+    "OutputTokens": 82,
+    "TotalTokens": 2456,
+    "ModelCalls": 2,
+    "ToolCalls": [
+      "create_event {\"start\":\"2026-11-28T16:00\",\"title\":\"Стоматолог\",\"duration_minutes\":45} → ok"
+    ],
+    "CreatedEvents": [
+      "«Стоматолог» 28.11 16:00–16:45"
+    ],
+    "CreatedReminders": [
+      "«Стоматолог о 16:00» 28.11 15:00"
+    ]
+  },
+  {
+    "ScenarioId": "S03",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:22:26.9447805+02:00",
+    "Response": "Подію «Стоматолог» створено на 28 листопада 2026 року з 16:00 до 16:45. Нагадування встановлено на 15:00 цього ж дня.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 9985,
+    "RetryWaitMs": 15992,
+    "InputTokens": 4524,
+    "OutputTokens": 98,
+    "TotalTokens": 4622,
+    "ModelCalls": 2,
+    "ToolCalls": [
+      "create_event {\"title\":\"Стоматолог\",\"duration_minutes\":45,\"start\":\"2026-11-28T16:00\"} → ok"
+    ],
+    "CreatedEvents": [
+      "«Стоматолог» 28.11 16:00–16:45"
+    ],
+    "CreatedReminders": [
+      "«Стоматолог о 16:00» 28.11 15:00"
+    ]
+  },
+  {
+    "ScenarioId": "S04",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:23:01.4379189+02:00",
+    "Response": "Заброньовано: «Підготовка презентації» у п'ятницю, 27 листопада, з 17:00 до 18:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 10494,
+    "RetryWaitMs": 23992,
+    "InputTokens": 3748,
+    "OutputTokens": 150,
+    "TotalTokens": 3898,
+    "ModelCalls": 3,
+    "ToolCalls": [
+      "find_free_slot {\"time_of_day\":\"evening\",\"date_to\":\"2026-11-27\",\"date_from\":\"2026-11-27\",\"duration_minutes\":60} → ok",
+      "create_event {\"duration_minutes\":60,\"start\":\"2026-11-27T17:00\",\"title\":\"Підготовка презентації\"} → ok"
+    ],
+    "CreatedEvents": [
+      "«Підготовка презентації» 27.11 17:00–18:00"
+    ],
+    "CreatedReminders": [
+      "«Підготовка презентації о 17:00» 27.11 16:00"
+    ]
+  },
+  {
+    "ScenarioId": "S04",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:23:40.7679509+02:00",
+    "Response": "Подію «Підготовка презентації» успішно створено на п'ятницю, 27 листопада, з 17:00 до 18:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 13331,
+    "RetryWaitMs": 25992,
+    "InputTokens": 7449,
+    "OutputTokens": 164,
+    "TotalTokens": 7613,
+    "ModelCalls": 3,
+    "ToolCalls": [
+      "find_free_slot {\"duration_minutes\":60,\"date_to\":\"2026-11-27\",\"not_before\":\"17:00\",\"time_of_day\":\"evening\",\"date_from\":\"2026-11-27\"} → ok",
+      "create_event {\"title\":\"Підготовка презентації\",\"start\":\"2026-11-27T17:00\",\"duration_minutes\":60} → ok"
+    ],
+    "CreatedEvents": [
+      "«Підготовка презентації» 27.11 17:00–18:00"
+    ],
+    "CreatedReminders": [
+      "«Підготовка презентації о 17:00» 27.11 16:00"
+    ]
+  },
+  {
+    "ScenarioId": "S05",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:24:06.3669195+02:00",
+    "Response": "Поставила нагадування на сьогодні о 18:30: забрати посилку.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 9599,
+    "RetryWaitMs": 15993,
+    "InputTokens": 2317,
+    "OutputTokens": 64,
+    "TotalTokens": 2381,
+    "ModelCalls": 2,
+    "ToolCalls": [
+      "set_reminder {\"text\":\"Забрати посилку\",\"at\":\"2026-11-26T18:30\"} → ok"
+    ],
+    "CreatedEvents": [],
+    "CreatedReminders": [
+      "«Забрати посилку» 26.11 18:30"
+    ]
+  },
+  {
+    "ScenarioId": "S05",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:24:31.520672+02:00",
+    "Response": "Нагадування встановлено на 2026-11-26 о 18:30.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 9155,
+    "RetryWaitMs": 15992,
+    "InputTokens": 4298,
+    "OutputTokens": 67,
+    "TotalTokens": 4365,
+    "ModelCalls": 2,
+    "ToolCalls": [
+      "set_reminder {\"text\":\"Забрати посилку\",\"at\":\"2026-11-26T18:30\"} → ok"
+    ],
+    "CreatedEvents": [],
+    "CreatedReminders": [
+      "«Забрати посилку» 26.11 18:30"
+    ]
+  },
+  {
+    "ScenarioId": "S06",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:24:56.4888783+02:00",
+    "Response": "Коли саме у Ігоря день народження?",
+    "ClarifyingQuestions": 1,
+    "ActionDone": false,
+    "TimeMs": 8973,
+    "RetryWaitMs": 15988,
+    "InputTokens": 3353,
+    "OutputTokens": 55,
+    "TotalTokens": 3408,
+    "ModelCalls": 2,
+    "ToolCalls": [
+      "get_events {\"date_to\":\"2026-12-06\",\"date_from\":\"2026-11-26\"} → ok"
+    ],
+    "CreatedEvents": [],
+    "CreatedReminders": []
+  },
+  {
+    "ScenarioId": "S06",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:25:17.8724041+02:00",
+    "Response": "Поставила нагадування на 29 листопада о 09:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 5384,
+    "RetryWaitMs": 15990,
+    "InputTokens": 4467,
+    "OutputTokens": 65,
+    "TotalTokens": 4532,
+    "ModelCalls": 2,
+    "ToolCalls": [
+      "set_reminder {\"at\":\"2026-11-29T09:00\",\"text\":\"Привітати Ігоря з днем народження\"} → ok"
+    ],
+    "CreatedEvents": [],
+    "CreatedReminders": [
+      "«Привітати Ігоря з днем народження» 29.11 09:00"
+    ]
+  },
+  {
+    "ScenarioId": "S07",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:25:26.8204462+02:00",
+    "Response": "Я не маю інформації про день народження Олени.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": false,
+    "TimeMs": 948,
+    "RetryWaitMs": 7995,
+    "InputTokens": 1096,
+    "OutputTokens": 13,
+    "TotalTokens": 1109,
+    "ModelCalls": 1,
+    "ToolCalls": [],
+    "CreatedEvents": [],
+    "CreatedReminders": []
+  },
+  {
+    "ScenarioId": "S07",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:25:39.2131456+02:00",
+    "Response": "2 грудня.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 4393,
+    "RetryWaitMs": 7988,
+    "InputTokens": 2247,
+    "OutputTokens": 3,
+    "TotalTokens": 2250,
+    "ModelCalls": 1,
+    "ToolCalls": [],
+    "CreatedEvents": [],
+    "CreatedReminders": []
+  },
+  {
+    "ScenarioId": "S08",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:25:48.1898517+02:00",
+    "Response": "У мене немає контактних даних Вадима.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": false,
+    "TimeMs": 976,
+    "RetryWaitMs": 7995,
+    "InputTokens": 1095,
+    "OutputTokens": 10,
+    "TotalTokens": 1105,
+    "ModelCalls": 1,
+    "ToolCalls": [],
+    "CreatedEvents": [],
+    "CreatedReminders": []
+  },
+  {
+    "ScenarioId": "S08",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:26:02.0112028+02:00",
+    "Response": "@vadym_k",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 5822,
+    "RetryWaitMs": 7994,
+    "InputTokens": 2273,
+    "OutputTokens": 5,
+    "TotalTokens": 2278,
+    "ModelCalls": 1,
+    "ToolCalls": [],
+    "CreatedEvents": [],
+    "CreatedReminders": []
+  },
+  {
+    "ScenarioId": "S09",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:26:42.011427+02:00",
+    "Response": "У календарі та нагадуваннях немає інформації про те, що потрібно повернути Андрію.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": false,
+    "TimeMs": 16007,
+    "RetryWaitMs": 23987,
+    "InputTokens": 4972,
+    "OutputTokens": 78,
+    "TotalTokens": 5050,
+    "ModelCalls": 3,
+    "ToolCalls": [
+      "get_events {\"date_from\":\"2026-11-23\",\"date_to\":\"2026-11-29\"} → ok",
+      "list_reminders {} → ok"
+    ],
+    "CreatedEvents": [],
+    "CreatedReminders": []
+  },
+  {
+    "ScenarioId": "S09",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:26:57.3877371+02:00",
+    "Response": "Книгу «Чистий код».",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 7377,
+    "RetryWaitMs": 7994,
+    "InputTokens": 2245,
+    "OutputTokens": 9,
+    "TotalTokens": 2254,
+    "ModelCalls": 1,
+    "ToolCalls": [],
+    "CreatedEvents": [],
+    "CreatedReminders": []
+  },
+  {
+    "ScenarioId": "S10",
+    "Configuration": "A",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:27:29.6797849+02:00",
+    "Response": "Консультацію з керівником призначено на 30 листопада о 13:00. Нагадування встановлено на 29 листопада о 13:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": false,
+    "TimeMs": 8293,
+    "RetryWaitMs": 23994,
+    "InputTokens": 4082,
+    "OutputTokens": 164,
+    "TotalTokens": 4246,
+    "ModelCalls": 3,
+    "ToolCalls": [
+      "find_free_slot {\"date_to\":\"2026-12-04\",\"date_from\":\"2026-11-30\",\"duration_minutes\":60,\"time_of_day\":\"any\"} → ok",
+      "create_event {\"duration_minutes\":60,\"start\":\"2026-11-30T13:00\",\"reminder_minutes_before\":1440,\"title\":\"Консультація з керівником\"} → ok"
+    ],
+    "CreatedEvents": [
+      "«Консультація з керівником» 30.11 13:00–14:00"
+    ],
+    "CreatedReminders": [
+      "«Консультація з керівником о 13:00» 29.11 13:00"
+    ]
+  },
+  {
+    "ScenarioId": "S10",
+    "Configuration": "B",
+    "Model": "gemini-3.5-flash-lite",
+    "RunAt": "2026-11-26T17:28:12.8896751+02:00",
+    "Response": "Консультацію з Марією Бондар призначено на 30 листопада о 14:00. Нагадування встановлено на 29 листопада о 14:00.",
+    "ClarifyingQuestions": 0,
+    "ActionDone": true,
+    "TimeMs": 11211,
+    "RetryWaitMs": 31992,
+    "InputTokens": 10206,
+    "OutputTokens": 247,
+    "TotalTokens": 10453,
+    "ModelCalls": 4,
+    "ToolCalls": [
+      "find_free_slot {\"not_before\":\"14:00\",\"duration_minutes\":30,\"time_of_day\":\"afternoon\",\"date_from\":\"2026-11-30\",\"date_to\":\"2026-12-06\"} → ok",
+      "create_event {\"duration_minutes\":30,\"reminder_minutes_before\":0,\"title\":\"Консультація з дипломної роботи\",\"participants\":[\"Марія Бондар\"],\"start\":\"2026-11-30T14:00\"} → ok",
+      "set_reminder {\"text\":\"Завтра о 14:00 консультація з дипломної роботи (Марія Бондар)\",\"at\":\"2026-11-29T14:00\"} → ok"
+    ],
+    "CreatedEvents": [
+      "«Консультація з дипломної роботи» 30.11 14:00–14:30"
+    ],
+    "CreatedReminders": [
+      "«Завтра о 14:00 консультація з дипломної роботи (Марія Бондар)» 29.11 14:00"
+    ]
+  }
+]
