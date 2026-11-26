@@ -35,7 +35,8 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             ("duration_minutes", Integer("Потрібна тривалість у хвилинах"), true),
             ("date_from", Text("Перша дата, yyyy-MM-dd"), true),
             ("date_to", Text("Остання дата, yyyy-MM-dd"), true),
-            ("time_of_day", Text("morning (8–12), afternoon (12–17), evening (17–22) або any (9–21)"), false))
+            ("time_of_day", Text("morning (8–12), afternoon (12–17), evening (17–22) або any (9–21)"), false),
+            ("not_before", Text("Не пропонувати час раніше цього, HH:mm (наприклад, з уподобань людини «після 18:00»)"), false))
     ];
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
@@ -141,10 +142,18 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             return ModuleResult.Fail("Некоректний період пошуку.");
 
         var part = Enum.TryParse<DayPart>(args.OptionalString("time_of_day"), ignoreCase: true, out var parsed) ? parsed : DayPart.Any;
+        TimeSpan? notBefore = null;
+        if (args.OptionalString("not_before") is { } text)
+        {
+            if (!TimeOnly.TryParseExact(text, "HH:mm", out var time))
+                return ModuleResult.Fail($"Некоректний час: {text}. Формат: HH:mm.");
+            notBefore = time.ToTimeSpan();
+        }
+
         var events = await calendar.GetAsync(from, to.AddDays(1), ct);
         var slots = FreeSlotFinder.Find(
             events, DateOnly.FromDateTime(from), DateOnly.FromDateTime(to),
-            TimeSpan.FromMinutes(minutes), part, clock.GetLocalNow().DateTime);
+            TimeSpan.FromMinutes(minutes), part, clock.GetLocalNow().DateTime, notBefore: notBefore);
 
         return slots.Count == 0
             ? ModuleResult.Fail("Вільних вікон у цьому періоді немає.")

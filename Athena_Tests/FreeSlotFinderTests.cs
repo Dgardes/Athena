@@ -44,4 +44,14 @@ public class FreeSlotFinderTests
     {
         Assert.Empty(Find([], Thursday, 6 * 60, DayPart.Evening));
     }
+
+    [Fact]
+    public void NotBeforeNarrowsTheDayPart()
+    {
+        var slots = FreeSlotFinder.Find(
+            [], Thursday, Thursday, TimeSpan.FromHours(1), DayPart.Evening,
+            new DateTime(2026, 11, 26, 9, 0, 0), notBefore: TimeSpan.FromHours(18));
+
+        Assert.Equal(new DateTime(2026, 11, 26, 18, 0, 0), Assert.Single(slots).Start);
+    }
 }

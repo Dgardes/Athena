@@ -26,13 +26,17 @@ public static class FreeSlotFinder
         TimeSpan duration,
         DayPart part,
         DateTime now,
-        int maxSlots = 5)
+        int maxSlots = 5,
+        TimeSpan? notBefore = null)
     {
         var slots = new List<TimeSlot>();
         if (duration <= TimeSpan.Zero)
             return slots;
 
         var (open, close) = Bounds(part);
+        if (notBefore > open)
+            open = notBefore.Value;
+
         for (var day = from; day <= to && slots.Count < maxSlots; day = day.AddDays(1))
         {
             var date = day.ToDateTime(TimeOnly.MinValue);
