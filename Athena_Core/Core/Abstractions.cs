@@ -47,6 +47,23 @@ public interface IModule
     Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default);
 }
 
+/// <summary>
+/// A module with tools whose effect needs the user's consent: the agent first shows
+/// what would happen and executes the call only after the user confirms.
+/// </summary>
+public interface IConfirmableModule : IModule
+{
+    bool RequiresConfirmation(string toolName);
+
+    /// <summary>
+    /// Says in the user's language what the call would save, without saving.
+    /// Fails when the call cannot be executed.
+    /// </summary>
+    /// <param name="earlier">Calls already waiting for confirmation; they will be executed first.</param>
+    Task<ModuleResult> DescribeAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default);
+}
+
 public interface IModuleContext
 {
     IMemoryService Memory { get; }

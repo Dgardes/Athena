@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Athena_Core.Core;
 
@@ -27,6 +28,13 @@ public sealed class AthenaAgent(
     public async Task<AssistantResponse> HandleAsync(UserRequest request, CancellationToken ct = default)
     {
         var timer = Stopwatch.StartNew();
+
+        // Only a plain "yes" or "no" answers the proposal; anything else drops it.
+        var waiting = session.Pending;
+        if (waiting.Count > 0 && ConfirmationReply.Parse(request.Text) is { } confirmed)
+            return await ResolvePendingAsync(request, waiting, confirmed, timer, ct);
+
+        var proposals = new List<PendingAction>();
         var invocations = new List<ToolInvocation>();
         var usage = TokenUsage.Zero;
         var retryDelay = TimeSpan.Zero;
@@ -58,11 +66,15 @@ public sealed class AthenaAgent(
                 var results = new List<ToolResult>();
                 foreach (var call in calls)
                 {
+                    if (router.RequiresConfirmation(call.Name))
+                    {
+                        results.Add(await ProposeAsync(call, proposals, ct));
+                        continue;
+                    }
+
                     var result = await router.DispatchAsync(call.Name, call.Arguments, moduleContext, ct);
                     results.Add(new ToolResult(call.Id, call.Name, result.Success, result.Content));
-                    invocations.Add(new ToolInvocation(
-                        router.FindModuleId(call.Name) ?? "?", call.Name,
-                        call.Arguments.ToJsonString(LogJson), result.Success, result.Content));
+                    invocations.Add(Invocation(call.Name, call.Arguments, result));
                 }
 
                 session.Add(new ChatMessage(ChatRole.Tool, ToolResults: results));
@@ -80,9 +92,61 @@ public sealed class AthenaAgent(
             session.Add(new ChatMessage(ChatRole.Assistant, answer));
         }
 
-        await memory.StoreEpisodeAsync(new Episode(clock.GetLocalNow(), request.Text, answer), ct);
+        session.Pending = proposals;
+        if (proposals.Count > 0)
+            answer = $"{answer}\n\n{ConfirmationPrompt(proposals)}".Trim();
+        else
+            // A turn with an unconfirmed fact must not reach memory through the episode log either.
+            await memory.StoreEpisodeAsync(new Episode(clock.GetLocalNow(), request.Text, answer), ct);
         timer.Stop();
 
         return new AssistantResponse(answer, invocations, usage, timer.Elapsed - retryDelay, retryDelay, modelCalls);
     }
+
+    private async Task<ToolResult> ProposeAsync(ToolCall call, List<PendingAction> proposals, CancellationToken ct)
+    {
+        var description = await router.DescribeAsync(call.Name, call.Arguments, proposals, ct);
+        if (!description.Success)
+            return new ToolResult(call.Id, call.Name, false, description.Content);
+
+        if (!proposals.Any(p => p.Description == description.Content))
+            proposals.Add(new PendingAction(call.Name, call.Arguments, description.Content));
+
+        return new ToolResult(call.Id, call.Name, true,
+            $"Ще не збережено: {description.Content}. Користувачу покажуть це й попросять підтвердити. " +
+            "Не викликай інструмент повторно і не стверджуй, що збережено.");
+    }
+
+    /// <summary>Executes or drops the proposed calls without asking the model.</summary>
+    private async Task<AssistantResponse> ResolvePendingAsync(
+        UserRequest request, IReadOnlyList<PendingAction> pending, bool confirmed, Stopwatch timer, CancellationToken ct)
+    {
+        session.Pending = [];
+        var invocations = new List<ToolInvocation>();
+        var lines = new List<string>();
+        if (confirmed)
+        {
+            foreach (var action in pending)
+            {
+                var result = await router.DispatchAsync(action.ToolName, action.Arguments, moduleContext, ct);
+                invocations.Add(Invocation(action.ToolName, action.Arguments, result));
+                lines.Add(result.Success ? $"Збережено: {action.Description}" : $"Не вдалося зберегти: {result.Content}");
+            }
+        }
+        else
+        {
+            lines.Add("Гаразд, нічого не зберігаю.");
+        }
+
+        var answer = string.Join('\n', lines);
+        session.Add(new ChatMessage(ChatRole.User, request.Text));
+        session.Add(new ChatMessage(ChatRole.Assistant, answer));
+        return new AssistantResponse(answer, invocations, TokenUsage.Zero, timer.Elapsed, TimeSpan.Zero, 0);
+    }
+
+    private ToolInvocation Invocation(string toolName, JsonObject arguments, ModuleResult result) =>
+        new(router.FindModuleId(toolName) ?? "?", toolName, arguments.ToJsonString(LogJson), result.Success, result.Content);
+
+    private static string ConfirmationPrompt(IEnumerable<PendingAction> proposals) =>
+        $"Хочу зберегти:\n{string.Join('\n', proposals.Select(p => $"• {p.Description}"))}\nЗберегти? (так / ні)";
 }

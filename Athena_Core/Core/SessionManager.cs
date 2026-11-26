@@ -8,9 +8,16 @@ public sealed class SessionManager
 
     public IReadOnlyList<ChatMessage> History => _history;
 
+    /// <summary>Calls proposed in the last answer and not yet confirmed.</summary>
+    public IReadOnlyList<PendingAction> Pending { get; set; } = [];
+
     public void Add(ChatMessage message) => _history.Add(message);
 
-    public void Reset() => _history.Clear();
+    public void Reset()
+    {
+        _history.Clear();
+        Pending = [];
+    }
 
     /// <summary>
     /// Drops the oldest turns. Cuts only before a user message so that

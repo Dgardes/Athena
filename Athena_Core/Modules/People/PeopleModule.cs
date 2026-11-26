@@ -7,7 +7,7 @@ namespace Athena_Core.Modules.People;
 
 /// <summary>People Graph: long-term memory about people and past interactions.</summary>
 public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock)
-    : IModule, IMemoryService, IPeopleDirectory
+    : IConfirmableModule, IMemoryService, IPeopleDirectory
 {
     private const string PeoplePrefix = "people/";
     private const string EpisodePrefix = "episodes/";
@@ -53,6 +53,41 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
             "add_person_fact" => AddFactAsync(parameters, ct),
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
         };
+
+    public bool RequiresConfirmation(string toolName) => toolName is "save_person" or "add_person_fact";
+
+    public async Task<ModuleResult> DescribeAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default)
+    {
+        var name = parameters.RequiredString("name");
+        if (toolName == "add_person_fact")
+        {
+            var fact = parameters.RequiredString("fact");
+            var matches = await FindByNameAsync(name, ct);
+            var proposedNow = matches.Count == 0 && earlier.Any(a => a.ToolName == "save_person"
+                && string.Equals(a.Arguments.OptionalString("name"), name, StringComparison.OrdinalIgnoreCase));
+            if (matches.Count != 1 && !proposedNow)
+                return ModuleResult.Fail(NotUnique(name, matches.Count));
+
+            return ModuleResult.Ok($"новий факт про «{(proposedNow ? name : matches[0].Name)}»: {fact}");
+        }
+
+        var birthday = ParseBirthday(parameters);
+        var existing = await FindExactAsync(name, ct);
+        var fields = new (string Label, string? Value)[]
+        {
+            ("прізвисько", parameters.OptionalString("nickname")),
+            ("телефон", parameters.OptionalString("phone")),
+            ("пошта", parameters.OptionalString("email")),
+            ("telegram", parameters.OptionalString("telegram")),
+            ("день народження", birthday?.ToString("d MMMM yyyy", Culture)),
+            ("зв'язок", parameters.OptionalString("relation")),
+            ("нотатки", parameters.OptionalString("notes"))
+        };
+        var details = string.Join("; ", fields.Where(f => f.Value is not null).Select(f => $"{f.Label}: {f.Value}"));
+        var title = existing is null ? $"нова людина «{name}»" : $"зміни для «{existing.Name}»";
+        return ModuleResult.Ok(details.Length > 0 ? $"{title} — {details}" : title);
+    }
 
     public Task<IReadOnlyList<Person>> GetAllAsync(CancellationToken ct = default) =>
         storage.QueryAsync<Person>(PeoplePrefix, ct: ct);
@@ -149,16 +184,8 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
     private async Task<ModuleResult> SavePersonAsync(JsonObject args, CancellationToken ct)
     {
         var name = args.RequiredString("name");
-        var existing = (await GetAllAsync(ct)).FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        var person = existing ?? new Person(NewId(), name);
-
-        DateOnly? birthday = null;
-        if (args.OptionalString("birthday") is { } text)
-        {
-            birthday = DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                ? date
-                : throw new ArgumentException($"Некоректна дата народження: {text}. Формат: yyyy-MM-dd.");
-        }
+        var person = await FindExactAsync(name, ct) ?? new Person(NewId(), name);
+        var birthday = ParseBirthday(args);
 
         person = person with
         {
@@ -177,14 +204,35 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
         return Result(person);
     }
 
+    private async Task<Person?> FindExactAsync(string name, CancellationToken ct) =>
+        (await GetAllAsync(ct)).FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private async Task<List<Person>> FindByNameAsync(string name, CancellationToken ct)
+    {
+        var tokens = TextMatching.Tokenize(name);
+        return (await GetAllAsync(ct)).Where(p => IsMentioned(p, tokens)).ToList();
+    }
+
+    private static string NotUnique(string name, int matches) =>
+        matches == 0 ? $"Людину «{name}» не знайдено." : $"Ім'я «{name}» неоднозначне.";
+
+    private static DateOnly? ParseBirthday(JsonObject args)
+    {
+        if (args.OptionalString("birthday") is not { } text)
+            return null;
+
+        return DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : throw new ArgumentException($"Некоректна дата народження: {text}. Формат: yyyy-MM-dd.");
+    }
+
     private async Task<ModuleResult> AddFactAsync(JsonObject args, CancellationToken ct)
     {
         var name = args.RequiredString("name");
         var fact = args.RequiredString("fact");
-        var tokens = TextMatching.Tokenize(name);
-        var matches = (await GetAllAsync(ct)).Where(p => IsMentioned(p, tokens)).ToList();
+        var matches = await FindByNameAsync(name, ct);
         if (matches.Count != 1)
-            return ModuleResult.Fail(matches.Count == 0 ? $"Людину «{name}» не знайдено." : $"Ім'я «{name}» неоднозначне.");
+            return ModuleResult.Fail(NotUnique(name, matches.Count));
 
         var person = matches[0];
         person.Preferences.Add(fact);

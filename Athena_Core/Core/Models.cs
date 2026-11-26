@@ -75,6 +75,9 @@ public sealed record CalendarEvent(
 
 public sealed record Reminder(string Id, string Text, DateTime At, bool Delivered = false, string? EventId = null);
 
+/// <summary>A tool call that waits for the user's confirmation.</summary>
+public sealed record PendingAction(string ToolName, JsonObject Arguments, string Description);
+
 public sealed record ToolInvocation(string ModuleId, string ToolName, string Arguments, bool Success, string Result);
 
 public sealed record AssistantResponse(

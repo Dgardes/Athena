@@ -36,6 +36,23 @@ public sealed class Router
             ? ExecuteSafelyAsync(module, toolName, parameters, ctx, ct)
             : Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"));
 
+    public bool RequiresConfirmation(string toolName) =>
+        _toolOwners.GetValueOrDefault(toolName) is IConfirmableModule module && module.RequiresConfirmation(toolName);
+
+    /// <summary>What a call that requires confirmation would save.</summary>
+    public async Task<ModuleResult> DescribeAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default)
+    {
+        try
+        {
+            return await ((IConfirmableModule)_toolOwners[toolName]).DescribeAsync(toolName, parameters, earlier, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return ModuleResult.Fail($"Помилка інструмента {toolName}: {ex.Message}");
+        }
+    }
+
     public Task<ModuleResult> CallAsync(string moduleId, string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
         _modules.TryGetValue(moduleId, out var module)
             ? ExecuteSafelyAsync(module, toolName, parameters, ctx, ct)
