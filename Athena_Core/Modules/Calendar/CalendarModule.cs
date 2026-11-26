@@ -1,7 +1,5 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Athena_Core.Core;
-using Athena_Core.Modules.People;
 using static Athena_Core.Modules.ToolSupport;
 
 namespace Athena_Core.Modules.Calendar;
@@ -88,8 +86,10 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         if (!found.Success)
             return name;
 
-        var people = JsonSerializer.Deserialize<List<Person>>(found.Content);
-        return people is [var only] ? only.Name : name;
+        // Only the result format is shared with the People module, not its types.
+        return JsonNode.Parse(found.Content) is JsonArray { Count: 1 } people
+            ? people[0]?["Name"]?.GetValue<string>() ?? name
+            : name;
     }
 
     private async Task<string> AddReminderAsync(CalendarEvent calendarEvent, int minutesBefore, IModuleContext ctx, CancellationToken ct)

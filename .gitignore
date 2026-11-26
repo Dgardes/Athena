@@ -12,6 +12,9 @@ obj/
 *.db-shm
 *.db-wal
 
+# Experiment backups
+experiment/*.bak.csv
+
 # OS
 .DS_Store
 Thumbs.db
