@@ -1,4 +1,6 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Athena_Core.Composition;
+using Athena_Core.Core;
+using Microsoft.Extensions.Logging;
 
 namespace Athena_UI
 {
@@ -6,20 +8,44 @@ namespace Athena_UI
     {
         public static MauiApp CreateMauiApp()
         {
-        var builder = MauiApp.CreateBuilder();
-        builder
-            .UseMauiApp<App>()
-            .ConfigureFonts(fonts =>
-            {
-            fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-            fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
-            });
+            var builder = MauiApp.CreateBuilder();
+            builder
+                .UseMauiApp<App>()
+                .ConfigureFonts(fonts =>
+                {
+                    fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+                    fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+                });
 
 #if DEBUG
-    		builder.Logging.AddDebug();
+            builder.Logging.AddDebug();
 #endif
 
-        return builder.Build();
+            ConfigureAthena(builder.Services);
+            return builder.Build();
+        }
+
+        private static void ConfigureAthena(IServiceCollection services)
+        {
+            services.AddSingleton<UiNotificationService>();
+            services.AddSingleton<INotificationService>(sp => sp.GetRequiredService<UiNotificationService>());
+
+            try
+            {
+                services.AddAthenaLlm(AthenaConfig.Load());
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException)
+            {
+                services.AddSingleton<ILLMProvider>(new UnavailableProvider(ex.Message));
+            }
+
+            // The same database as the console client.
+            services.AddAthena(AthenaSetup.DefaultDatabasePath, withMemory: true);
+            services.AddSingleton<AppData>();
+
+            services.AddSingleton<MainPage>();
+            services.AddSingleton<PeoplePage>();
+            services.AddSingleton<CalendarPage>();
         }
     }
 }
