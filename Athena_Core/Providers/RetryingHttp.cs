@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -7,7 +8,7 @@ using Athena_Core.Core;
 
 namespace Athena_Core.Providers;
 
-/// <summary>JSON POST with exponential backoff for 429 and 5xx.</summary>
+/// <summary>JSON POST with exponential backoff for 429 and 5xx; timeouts are retried too.</summary>
 internal static partial class RetryingHttp
 {
     private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(65);
@@ -24,6 +25,7 @@ internal static partial class RetryingHttp
             HttpStatusCode status;
             string text;
             TimeSpan? serverDelay;
+            var attemptStarted = Stopwatch.GetTimestamp();
             try
             {
                 using var request = createRequest();
@@ -40,7 +42,12 @@ internal static partial class RetryingHttp
             }
             catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
             {
-                throw new LLMException("API не відповів вчасно.", ex);
+                if (attempt >= options.MaxRetries)
+                    throw new LLMException("API не відповів вчасно.", ex);
+
+                // A hung request is not part of the model's response time.
+                waited += Stopwatch.GetElapsedTime(attemptStarted);
+                continue;
             }
 
             var retryable = status == HttpStatusCode.TooManyRequests || (int)status >= 500;

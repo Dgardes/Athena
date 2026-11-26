@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Athena_Core\Athena_Core.csproj" />
+    <ProjectReference Include="..\Athena_Experiment\Athena_Experiment.csproj" />
   </ItemGroup>
 
 </Project>

@@ -24,7 +24,7 @@ public static class AthenaSetup
             throw new InvalidOperationException($"Не задано змінну середовища {model.ApiKeyVariable}.");
 
         var options = new ProviderOptions(model.Model, key);
-        services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromMinutes(3) });
+        services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(90) });
         return config.Provider switch
         {
             "gemini" => services.AddSingleton<ILLMProvider>(sp => new GeminiProvider(sp.GetRequiredService<HttpClient>(), options)),
