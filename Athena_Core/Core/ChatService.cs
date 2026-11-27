@@ -22,6 +22,9 @@ public sealed class ChatService(
     /// <summary>Null while nothing has been written in a new conversation.</summary>
     public string? SessionId => _current?.Id;
 
+    /// <summary>True while a request is being answered; the conversation must not be replaced then.</summary>
+    public bool IsBusy { get; private set; }
+
     /// <summary>The proposal that waits for "yes" or "no" under the last message.</summary>
     public string? ProposalId { get; private set; }
 
@@ -30,6 +33,10 @@ public sealed class ChatService(
 
     public void StartNew()
     {
+        // The running request still works with this conversation.
+        if (IsBusy)
+            throw new InvalidOperationException("Дочекайтеся відповіді на попереднє повідомлення.");
+
         _current = null;
         _entries.Clear();
         ProposalId = null;
@@ -77,12 +84,20 @@ public sealed class ChatService(
             return;
 
         ProposalId = null;
-        var response = await agent.AnswerProposalAsync(proposalId, confirmed, ct);
-        if (response is null)
-            _entries.Add(new ChatEntry(ChatEntryKind.Notice, "Ця пропозиція вже неактуальна."));
-        else
-            Add(response);
-        await SaveAsync(ct);
+        IsBusy = true;
+        try
+        {
+            var response = await agent.AnswerProposalAsync(proposalId, confirmed, ct);
+            if (response is null)
+                _entries.Add(new ChatEntry(ChatEntryKind.Notice, "Ця пропозиція вже неактуальна."));
+            else
+                Add(response);
+            await SaveAsync(ct);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     public async Task UndoAsync(ChatEntry entry, CancellationToken ct = default)
@@ -107,6 +122,7 @@ public sealed class ChatService(
         await SaveAsync(ct);
         Changed?.Invoke();
 
+        IsBusy = true;
         try
         {
             if (await commands.TryHandleAsync(text, ct) is { } reply)
@@ -125,6 +141,10 @@ public sealed class ChatService(
                 // Repeating a request that already changed something could do it twice.
                 RetryText = partial?.ChangeId is null ? text : null
             });
+        }
+        finally
+        {
+            IsBusy = false;
         }
 
         await SaveAsync(ct);

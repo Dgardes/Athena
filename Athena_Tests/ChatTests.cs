@@ -73,6 +73,24 @@ public class ChatTests
     }
 
     [Fact]
+    public async Task ConversationCannotBeReplacedWhileItIsBeingAnswered()
+    {
+        await using var host = await TestHost.CreateAsync();
+        var chat = host.Get<ChatService>();
+        host.Llm.Reply("Відповідь.");
+        var refused = false;
+        // Raised while the request is still being prepared, before the model is asked.
+        chat.Changed += () => Assert.False(chat.IsBusy);
+        host.Llm.OnRequest = () => refused = Record.Exception(chat.StartNew) is InvalidOperationException;
+
+        await chat.SendAsync("Питання");
+
+        Assert.True(refused);
+        Assert.False(chat.IsBusy);
+        Assert.Equal(2, chat.Entries.Count);
+    }
+
+    [Fact]
     public async Task ManualEventsAreValidatedAndKeepTheirReminder()
     {
         await using var host = await TestHost.CreateAsync();

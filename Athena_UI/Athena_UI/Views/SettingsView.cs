@@ -218,9 +218,19 @@ namespace Athena_UI.Views
             "Перемикання починає нову розмову.",
             Line("Пам’ять увімкнено", Toggle(_memory.Enabled, "Пам’ять увімкнено", async value =>
             {
-                await _memory.SetAsync(value);
+                if (value == _memory.Enabled)
+                    return;
+
+                if (_chat.IsBusy)
+                {
+                    await _dialogs.ConfirmAsync("Асистент ще відповідає", "Перемкніть пам’ять після відповіді.", "Гаразд");
+                    await RefreshAsync();
+                    return;
+                }
+
                 // The open conversation may already contain what memory gave.
                 _chat.StartNew();
+                await _memory.SetAsync(value);
             })));
 
         private async Task<View> ContextAsync()

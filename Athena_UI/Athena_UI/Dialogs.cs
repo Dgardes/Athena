@@ -18,12 +18,6 @@ namespace Athena_UI
             host.IsVisible = false;
         }
 
-        /// <summary>Closes the topmost dialog, as "Скасувати" would.</summary>
-        public void CloseTop()
-        {
-            if (_host is { Children.Count: > 0 } host && host.Children[^1] is DialogLayer layer)
-                layer.Close();
-        }
 
         /// <param name="save">Returns an error text to keep the dialog open, or null when saved.</param>
         /// <param name="delete">Null hides the button; the user is asked to confirm first.</param>

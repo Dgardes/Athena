@@ -15,8 +15,6 @@ namespace Athena_UI
 
         public Palette Current => IsDark ? Palette.Dark : Palette.Light;
 
-        /// <summary>Raised after a switch, for views that draw with fixed colours.</summary>
-        public event Action? Changed;
 
         public async Task LoadAsync()
         {
@@ -28,7 +26,6 @@ namespace Athena_UI
         {
             IsDark = dark;
             Apply();
-            Changed?.Invoke();
             return storage.SetAsync(Key, dark ? "dark" : "light");
         }
 

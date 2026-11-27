@@ -13,7 +13,7 @@ namespace Athena_UI
         public const string Delete = "";
         public const string Pin = "";
         public const string Unpin = "";
-        public const string Pinned = "";
+
         public const string Settings = "";
         public const string Send = "";
         public const string Microphone = "";

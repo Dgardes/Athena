@@ -16,6 +16,9 @@ internal sealed class FakeLlmProvider : ILLMProvider
 
     public string ModelName => "fake-model";
 
+    /// <summary>Called while a request is "at the model".</summary>
+    public Action? OnRequest { get; set; }
+
     public List<(string SystemPrompt, List<ChatMessage> History, List<string> Tools)> Requests { get; } = [];
 
     public FakeLlmProvider Reply(string text)
@@ -42,6 +45,7 @@ internal sealed class FakeLlmProvider : ILLMProvider
         LLMSettings settings, CancellationToken ct = default)
     {
         Requests.Add((systemPrompt, history.ToList(), tools.Select(t => t.Name).ToList()));
+        OnRequest?.Invoke();
         return Task.FromResult(new LLMResponse(_steps.Dequeue()(history), new TokenUsage(10, 5, 15)));
     }
 }
