@@ -46,6 +46,9 @@ namespace Athena_UI
             services.AddSingleton<ThemeService>();
             services.AddSingleton<Navigator>();
             services.AddSingleton<Dialogs>();
+            services.AddSingleton<Views.EventEditor>();
+            // Each screen that shows a day has its own panel: a view has one parent.
+            services.AddTransient<Views.DayPanel>();
 
             services.AddSingleton<Views.ChatView>();
             services.AddSingleton<CalendarPage>();

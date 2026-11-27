@@ -23,6 +23,8 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<ChangeLog>();
         services.AddSingleton<MemoryInjector>();
         services.AddSingleton<AthenaAgent>();
+        services.AddSingleton<ChatSessionStore>();
+        services.AddSingleton<ChatService>();
         return services;
     }
 }
