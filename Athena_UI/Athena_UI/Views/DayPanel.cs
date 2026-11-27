@@ -29,7 +29,7 @@ namespace Athena_UI.Views
             var add = Ui.Secondary("+ Подія", async () =>
             {
                 if (await _editor.AddAsync(_day))
-                    await RefreshAsync();
+                    await AfterChangeAsync();
             });
 
             var weeks = new Grid
@@ -57,6 +57,9 @@ namespace Athena_UI.Views
                 weeks,
                 _days);
         }
+
+        /// <summary>Raised after an event was added, changed or deleted here.</summary>
+        public event Action? Changed;
 
         private DateTime Today => _clock.GetLocalNow().DateTime.Date;
 
@@ -105,10 +108,16 @@ namespace Athena_UI.Views
             card.OnTap(async () =>
             {
                 if (await _editor.EditAsync(calendarEvent))
-                    await RefreshAsync();
+                    await AfterChangeAsync();
             });
             SemanticProperties.SetDescription(card, $"Подія {calendarEvent.Title}");
             return card;
+        }
+
+        private async Task AfterChangeAsync()
+        {
+            await RefreshAsync();
+            Changed?.Invoke();
         }
 
         private void DrawDays()

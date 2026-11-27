@@ -22,6 +22,23 @@ public sealed record Person(
     public List<string> Routine { get; init; } = [];
 
     public List<Relation> Relations { get; init; } = [];
+
+    /// <summary>Group chosen by the user; null means "judge by the relation".</summary>
+    public string? Category { get; init; }
+
+    /// <summary>When the card was last changed by the user or the assistant.</summary>
+    public DateTimeOffset? UpdatedAt { get; init; }
+}
+
+/// <summary>Manual changes to the People Graph; they go through the same module as the assistant's.</summary>
+public interface IPeopleEditor
+{
+    /// <summary>Adds the person (empty id) or replaces the card.</summary>
+    /// <returns>Null when saved, otherwise what is wrong.</returns>
+    Task<string?> SavePersonAsync(Person person, CancellationToken ct = default);
+
+    /// <summary>Also removes other people's relations to this person.</summary>
+    Task DeletePersonAsync(string id, CancellationToken ct = default);
 }
 
 /// <summary>Read access to the People Graph for clients (lists in the UI).</summary>

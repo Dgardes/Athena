@@ -7,7 +7,7 @@ namespace Athena_Core.Modules.People;
 
 /// <summary>People Graph: long-term memory about people and past interactions.</summary>
 public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock)
-    : IChangingModule, IMemoryService, IPeopleDirectory
+    : IChangingModule, IMemoryService, IPeopleDirectory, IPeopleEditor
 {
     private const string PeoplePrefix = "people/";
     private const string EpisodePrefix = "episodes/";
@@ -157,6 +157,29 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
     public Task SaveAsync(Person person, CancellationToken ct = default) =>
         storage.SetAsync(PeoplePrefix + person.Id, person, ct);
 
+    public async Task<string?> SavePersonAsync(Person person, CancellationToken ct = default)
+    {
+        var name = person.Name.Trim();
+        if (name.Length == 0)
+            return "Вкажіть ім'я.";
+        if ((await FindExactAsync(name, ct)) is { } other && other.Id != person.Id)
+            return $"Людина «{other.Name}» уже є в списку.";
+
+        var id = person.Id.Length > 0 ? person.Id : NewId();
+        await SaveAsync(person with { Id = id, Name = name, UpdatedAt = clock.GetLocalNow() }, ct);
+        return null;
+    }
+
+    public async Task DeletePersonAsync(string id, CancellationToken ct = default)
+    {
+        await storage.DeleteAsync(PeoplePrefix + id, ct);
+        foreach (var person in await GetAllAsync(ct))
+        {
+            if (person.Relations.RemoveAll(r => r.PersonId == id) > 0)
+                await SaveAsync(person, ct);
+        }
+    }
+
     /// <summary>Matches by name and relation first; keywords are used only when nobody was named.</summary>
     public async Task<IReadOnlyList<Person>> SearchAsync(string query, CancellationToken ct = default)
     {
@@ -286,6 +309,7 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
         if (args.OptionalString("relation") is { } relation && !person.Relations.Any(r => r.Type == relation))
             person.Relations.Add(new Relation(Relation.User, relation, DateOnly.FromDateTime(clock.GetLocalNow().DateTime)));
 
+        person = person with { UpdatedAt = clock.GetLocalNow() };
         await SaveAsync(person, ct);
         return Result(person);
     }
@@ -320,7 +344,7 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
         if (matches.Count != 1)
             return ModuleResult.Fail(NotUnique(name, matches.Count));
 
-        var person = matches[0];
+        var person = matches[0] with { UpdatedAt = clock.GetLocalNow() };
         person.Preferences.Add(fact);
         await SaveAsync(person, ct);
         return Result(person);

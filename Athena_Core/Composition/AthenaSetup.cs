@@ -59,6 +59,7 @@ public static class AthenaSetup
         // The directory stays available to clients in both configurations.
         services.AddSingleton<PeopleModule>();
         services.AddSingleton<IPeopleDirectory>(sp => sp.GetRequiredService<PeopleModule>());
+        services.AddSingleton<IPeopleEditor>(sp => sp.GetRequiredService<PeopleModule>());
 
         if (withMemory)
         {
