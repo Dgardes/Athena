@@ -48,7 +48,13 @@ public sealed record TokenUsage(int Input, int Output, int Total)
 /// <param name="RetryDelay">Time spent waiting between retries; excluded from latency metrics.</param>
 public sealed record LLMResponse(ChatMessage Message, TokenUsage Usage, TimeSpan RetryDelay = default);
 
-public sealed class LLMException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class LLMException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Set when actions had already been performed before the model failed.</summary>
+    public string? ChangeId { get; init; }
+
+    public IReadOnlyList<string> Performed { get; init; } = [];
+}
 
 /// <summary>Relevant slice of long-term memory, already formatted as text lines.</summary>
 public sealed record MemorySnapshot(
@@ -90,4 +96,8 @@ public sealed record AssistantResponse(
     TokenUsage Usage,
     TimeSpan Duration,
     TimeSpan RetryDelay,
-    int ModelCalls);
+    int ModelCalls)
+{
+    /// <summary>Identifier in the change log when this answer changed data; it can be undone.</summary>
+    public string? ChangeId { get; init; }
+}

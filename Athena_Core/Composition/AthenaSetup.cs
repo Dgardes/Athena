@@ -41,7 +41,9 @@ public static class AthenaSetup
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddAthenaCore();
-        services.AddSingleton<IStorageProvider>(_ => new SqliteStorageProvider(databasePath));
+        services.AddSingleton(_ => new SqliteStorageProvider(databasePath));
+        services.AddSingleton(sp => new ChangeTrackingStorage(sp.GetRequiredService<SqliteStorageProvider>()));
+        services.AddSingleton<IStorageProvider>(sp => sp.GetRequiredService<ChangeTrackingStorage>());
         services.AddSingleton<ICalendarProvider, LocalCalendarProvider>();
         services.AddSingleton<SeedData>();
 

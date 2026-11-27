@@ -14,8 +14,8 @@ const string Usage =
       --db <шлях>           файл бази (типово %LOCALAPPDATA%\Athena\athena.db)
       --now <дата-час>      умовний поточний час, наприклад 2026-11-26T09:00
       --ask <текст>         виконати запит і вийти (можна вказати кілька разів)
-    Команди в чаті: /reset — нова розмова, /settings — самостійність асистента,
-    /set <дія> ask|auto — змінити її, /exit — вихід.
+    Команди в чаті: /reset — нова розмова, /undo — скасувати останні зміни асистента,
+    /settings — самостійність асистента, /set <дія> ask|auto — змінити її, /exit — вихід.
     """;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -104,6 +104,12 @@ try
 
     async Task<bool> AskAsync(string text)
     {
+        if (text == "/undo")
+        {
+            Console.WriteLine((await agent.UndoLastAsync()).Message);
+            return true;
+        }
+
         if (await provider.GetRequiredService<SettingsCommands>().TryHandleAsync(text) is { } reply)
         {
             Console.WriteLine(reply);
@@ -116,12 +122,16 @@ try
             foreach (var call in response.ToolInvocations)
                 Console.WriteLine($"  [{(call.Success ? "ok" : "помилка")}] {call.ToolName} {call.Arguments}");
             Console.WriteLine($"Athena> {response.Text}");
+            if (response.ChangeId is not null)
+                Console.WriteLine("  (скасувати: /undo)");
             Console.WriteLine($"  ({response.Duration.TotalSeconds:F1} с, токенів: {response.Usage.Total}, викликів моделі: {response.ModelCalls})");
             return true;
         }
         catch (LLMException ex)
         {
             Console.WriteLine($"Помилка: {ex.Message}");
+            if (ex.ChangeId is not null)
+                Console.WriteLine($"До збою вже виконано: {string.Join("; ", ex.Performed)} (скасувати: /undo)");
             return false;
         }
     }

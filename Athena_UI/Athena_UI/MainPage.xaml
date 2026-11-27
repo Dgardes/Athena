@@ -22,6 +22,9 @@
                                 <Label Text="{Binding Text}" TextColor="#1F1F1F" LineBreakMode="WordWrap" />
                                 <Label Text="{Binding Details}" IsVisible="{Binding HasDetails}"
                                        FontSize="11" TextColor="#666666" />
+                                <Button Text="Скасувати" IsVisible="{Binding CanUndo}"
+                                        HorizontalOptions="Start" FontSize="12" Padding="10,4"
+                                        Clicked="OnUndoClicked" />
                             </VerticalStackLayout>
                         </Border>
                     </Grid>

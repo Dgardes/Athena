@@ -16,6 +16,7 @@ public sealed class AthenaAgent(
     SessionManager session,
     MemoryInjector injector,
     IAutonomySettings autonomy,
+    ChangeLog changes,
     LLMSettings settings,
     TimeProvider clock)
 {
@@ -38,6 +39,7 @@ public sealed class AthenaAgent(
             return await ResolvePendingAsync(request, waiting, confirmed, timer, ct);
 
         var proposals = new List<PendingAction>();
+        var performed = new List<string>();
         var invocations = new List<ToolInvocation>();
         var failures = new ToolFailures(router);
         var usage = TokenUsage.Zero;
@@ -49,7 +51,10 @@ public sealed class AthenaAgent(
         session.Trim();
         var checkpoint = session.History.Count;
         session.Add(new ChatMessage(ChatRole.User, request.Text));
+        if (session.Notes.Count > 0)
+            systemPrompt += $"\nВ цій розмові:\n{string.Join('\n', session.Notes.Select(n => $"- {n}"))}\n";
 
+        var recording = changes.Begin();
         try
         {
             while (answer is null && modelCalls < MaxModelCalls)
@@ -78,7 +83,7 @@ public sealed class AthenaAgent(
                         continue;
                     }
 
-                    var result = await router.DispatchAsync(call.Name, call.Arguments, moduleContext, ct);
+                    var result = await PerformAsync(call.Name, call.Arguments, performed, ct);
                     var toolResult = new ToolResult(call.Id, call.Name, result.Success, result.Content);
                     results.Add(result.Success ? toolResult : Failed(toolResult));
                     invocations.Add(Invocation(call.Name, call.Arguments, result));
@@ -88,9 +93,17 @@ public sealed class AthenaAgent(
                 session.Add(new ChatMessage(ChatRole.Tool, ToolResults: results));
             }
         }
-        catch
+        catch (Exception ex)
         {
             session.RollbackTo(checkpoint);
+            // What was already done stays done, so it must be logged and reported.
+            var partial = await changes.CommitAsync(recording, performed, CancellationToken.None);
+            if (partial is null)
+                throw;
+
+            session.Notes.Add($"Перед збоєм уже виконано: {string.Join("; ", performed)}.");
+            if (ex is LLMException)
+                throw new LLMException(ex.Message, ex) { ChangeId = partial, Performed = performed };
             throw;
         }
 
@@ -110,9 +123,43 @@ public sealed class AthenaAgent(
         else
             // A turn with an unconfirmed fact must not reach memory through the episode log either.
             await memory.StoreEpisodeAsync(new Episode(clock.GetLocalNow(), request.Text, answer), ct);
+
+        // The episode is part of the change, so undoing also forgets what was said about it.
+        var changeId = await changes.CommitAsync(recording, performed, ct);
         timer.Stop();
 
-        return new AssistantResponse(answer, invocations, usage, timer.Elapsed - retryDelay, retryDelay, modelCalls);
+        return new AssistantResponse(answer, invocations, usage, timer.Elapsed - retryDelay, retryDelay, modelCalls)
+        {
+            ChangeId = changeId
+        };
+    }
+
+    /// <summary>Undoes the changes of one answer and tells the model about it.</summary>
+    public async Task<UndoResult> UndoAsync(string changeId, CancellationToken ct = default)
+    {
+        var result = await changes.UndoAsync(changeId, ct);
+        if (result.Success)
+            session.Notes.Add($"Користувач скасував зміни, вони більше не діють. {result.Message}");
+        return result;
+    }
+
+    public async Task<UndoResult> UndoLastAsync(CancellationToken ct = default)
+    {
+        var last = (await changes.GetAllAsync(ct)).LastOrDefault(c => !c.Undone);
+        return last is null ? new UndoResult(false, "Немає змін, які можна скасувати.") : await UndoAsync(last.Id, ct);
+    }
+
+    /// <summary>Runs a call; a successful change is added to the list of performed actions.</summary>
+    private async Task<ModuleResult> PerformAsync(
+        string toolName, JsonObject arguments, List<string> performed, CancellationToken ct)
+    {
+        var changing = router.ActionKindOf(toolName) is not null;
+        // Described before running: afterwards a deleted or moved item no longer looks the same.
+        var description = changing ? await router.DescribeAsync(toolName, arguments, [], ct) : null;
+        var result = await router.DispatchAsync(toolName, arguments, moduleContext, ct);
+        if (changing && result.Success)
+            performed.Add(description!.Success ? description.Content : router.LabelOf(toolName));
+        return result;
     }
 
     private async Task<ToolResult> ProposeAsync(ToolCall call, List<PendingAction> proposals, CancellationToken ct)
@@ -142,14 +189,19 @@ public sealed class AthenaAgent(
     {
         var invocations = new List<ToolInvocation>();
         var lines = new List<string>();
+        string? changeId = null;
         if (confirmed)
         {
+            var performed = new List<string>();
+            var recording = changes.Begin();
             foreach (var action in pending)
             {
-                var result = await router.DispatchAsync(action.ToolName, action.Arguments, moduleContext, ct);
+                var result = await PerformAsync(action.ToolName, action.Arguments, performed, ct);
                 invocations.Add(Invocation(action.ToolName, action.Arguments, result));
                 lines.Add(result.Success ? $"Виконано: {action.Description}" : $"Не вдалося ({action.Description}): {result.Content}");
             }
+
+            changeId = await changes.CommitAsync(recording, performed, ct);
         }
         else
         {
@@ -159,7 +211,10 @@ public sealed class AthenaAgent(
         var answer = string.Join('\n', lines);
         session.Add(new ChatMessage(ChatRole.User, request.Text));
         session.Add(new ChatMessage(ChatRole.Assistant, answer));
-        return new AssistantResponse(answer, invocations, TokenUsage.Zero, timer.Elapsed, TimeSpan.Zero, 0);
+        return new AssistantResponse(answer, invocations, TokenUsage.Zero, timer.Elapsed, TimeSpan.Zero, 0)
+        {
+            ChangeId = changeId
+        };
     }
 
     private ToolInvocation Invocation(string toolName, JsonObject arguments, ModuleResult result) =>

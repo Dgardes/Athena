@@ -6,8 +6,8 @@ namespace Athena_Core.Core;
 public static class CoreServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers Agent Core. The caller must also register ILLMProvider, IStorageProvider,
-    /// IMemoryService, INotificationService and the modules.
+    /// Registers Agent Core. The caller must also register ILLMProvider, ChangeTrackingStorage
+    /// (as the IStorageProvider), IMemoryService, INotificationService and the modules.
     /// </summary>
     public static IServiceCollection AddAthenaCore(this IServiceCollection services)
     {
@@ -20,6 +20,7 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<SessionManager>();
         services.AddSingleton<IAutonomySettings, StoredAutonomySettings>();
         services.AddSingleton<SettingsCommands>();
+        services.AddSingleton<ChangeLog>();
         services.AddSingleton<MemoryInjector>();
         services.AddSingleton<AthenaAgent>();
         return services;

@@ -7,6 +7,11 @@ namespace Athena_UI
     {
         public bool HasDetails => Details.Length > 0;
 
+        /// <summary>Change-log entry this message can undo.</summary>
+        public string? ChangeId { get; init; }
+
+        public bool CanUndo => ChangeId is not null;
+
         public static ChatLine FromUser(string text) => new(text, "", LayoutOptions.End, Color.FromArgb("#DFD8F7"));
 
         public static ChatLine FromAssistant(string text, string details = "") =>
@@ -89,16 +94,44 @@ namespace Athena_UI
                 var response = await Task.Run(() => _agent.HandleAsync(new UserRequest(text, _clock.GetLocalNow())));
                 var actions = string.Join(", ", response.ToolInvocations.Select(t => t.Success ? t.ToolName : $"{t.ToolName} (помилка)"));
                 var details = actions.Length > 0 ? $"дії: {actions}" : "";
-                _lines.Add(ChatLine.FromAssistant(response.Text, details));
+                _lines.Add(ChatLine.FromAssistant(response.Text, details) with { ChangeId = response.ChangeId });
             }
             catch (LLMException ex)
             {
-                _lines.Add(ChatLine.Notice($"Помилка: {ex.Message}"));
+                var done = ex.ChangeId is null ? "" : $"\nДо збою вже виконано: {string.Join("; ", ex.Performed)}";
+                _lines.Add(ChatLine.Notice($"Помилка: {ex.Message}{done}") with { ChangeId = ex.ChangeId });
             }
             finally
             {
                 SetBusy(false);
             }
+        }
+
+        private async void OnUndoClicked(object? sender, EventArgs e)
+        {
+            if (_busy || sender is not Button { BindingContext: ChatLine { ChangeId: { } changeId } line })
+                return;
+
+            SetBusy(true);
+            try
+            {
+                var result = await Task.Run(() => _agent.UndoAsync(changeId));
+                // A refused undo keeps the button: it may work after newer changes are undone.
+                if (result.Success)
+                    Replace(line, line with { ChangeId = null });
+                _lines.Add(ChatLine.Notice(result.Message));
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private void Replace(ChatLine line, ChatLine updated)
+        {
+            var index = _lines.IndexOf(line);
+            if (index >= 0)
+                _lines[index] = updated;
         }
 
         private void OnResetClicked(object? sender, EventArgs e)

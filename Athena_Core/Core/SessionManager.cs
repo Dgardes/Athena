@@ -11,12 +11,16 @@ public sealed class SessionManager
     /// <summary>Calls proposed in the last answer and not yet confirmed.</summary>
     public IReadOnlyList<PendingAction> Pending { get; set; } = [];
 
+    /// <summary>Facts about this conversation that the history does not show, e.g. an undo.</summary>
+    public List<string> Notes { get; } = [];
+
     public void Add(ChatMessage message) => _history.Add(message);
 
     public void Reset()
     {
         _history.Clear();
         Pending = [];
+        Notes.Clear();
     }
 
     /// <summary>
