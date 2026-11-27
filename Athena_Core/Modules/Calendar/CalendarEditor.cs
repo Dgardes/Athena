@@ -40,7 +40,10 @@ public sealed class CalendarEditor(ICalendarProvider calendar, IModuleContext mo
         if (draft.End <= draft.Start || draft.End - draft.Start > TimeSpan.FromDays(1))
             return "Кінець має бути пізніше за початок, а тривалість — не більше доби.";
 
-        var calendarEvent = new CalendarEvent(draft.Id ?? NewId(), title, draft.Start, draft.End, draft.Participants);
+        var calendarEvent = new CalendarEvent(draft.Id ?? NewId(), title, draft.Start, draft.End, draft.Participants)
+        {
+            CategoryId = draft.CategoryId
+        };
         if (draft.Id is null)
             await calendar.AddAsync(calendarEvent, ct);
         else

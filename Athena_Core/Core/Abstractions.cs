@@ -96,8 +96,18 @@ public interface INotificationService
     Task NotifyAsync(string message, CancellationToken ct = default);
 }
 
+/// <summary>A module's addition to the system prompt, e.g. the choices a tool expects.</summary>
+public interface IPromptSection
+{
+    /// <returns>Null when there is nothing to add for this request.</returns>
+    Task<string?> BuildAsync(string query, CancellationToken ct = default);
+}
+
 public interface IReminderMonitor
 {
+    /// <summary>Reminders that have not been delivered yet.</summary>
+    Task<IReadOnlyList<Reminder>> GetActiveAsync(CancellationToken ct = default);
+
     /// <summary>Notifies about reminders that became due and marks them as delivered.</summary>
     Task<int> DeliverDueAsync(CancellationToken ct = default);
 }

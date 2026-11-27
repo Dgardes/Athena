@@ -4,7 +4,7 @@ using System.Text;
 namespace Athena_Core.Core;
 
 /// <summary>Builds the system prompt: fixed instructions, current time and the memory snapshot.</summary>
-public sealed class MemoryInjector(IMemoryService memory, TimeProvider clock)
+public sealed class MemoryInjector(IMemoryService memory, TimeProvider clock, IEnumerable<IPromptSection> sections)
 {
     private const string Instructions =
         """
@@ -28,6 +28,12 @@ public sealed class MemoryInjector(IMemoryService memory, TimeProvider clock)
         var prompt = new StringBuilder(Instructions).AppendLine().AppendLine();
 
         AppendCurrentTime(prompt, clock.GetLocalNow().DateTime);
+        foreach (var section in sections)
+        {
+            if (await section.BuildAsync(query, ct) is { } text)
+                prompt.AppendLine().AppendLine(text);
+        }
+
         if (snapshot.IsEmpty)
             return prompt.ToString();
 

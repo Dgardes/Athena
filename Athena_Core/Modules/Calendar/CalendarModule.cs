@@ -6,7 +6,8 @@ using static Athena_Core.Modules.ToolSupport;
 namespace Athena_Core.Modules.Calendar;
 
 /// <summary>Events and free-time search. Uses People and Alarm only through the module context.</summary>
-public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider clock) : IChangingModule
+public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider clock, ICategoryStore categories)
+    : IChangingModule, IPromptSection
 {
     private const int DefaultReminderMinutes = 60;
     private const int MaxRangeDays = 62;
@@ -23,7 +24,8 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             ("start", Text("Початок, yyyy-MM-ddTHH:mm"), true),
             ("duration_minutes", Integer("Тривалість у хвилинах"), true),
             ("participants", TextList("Імена учасників, крім користувача"), false),
-            ("reminder_minutes_before", Integer("За скільки хвилин нагадати (типово 60, 0 — без нагадування)"), false))
+            ("reminder_minutes_before", Integer("За скільки хвилин нагадати (типово 60, 0 — без нагадування)"), false),
+            ("category", Text("Категорія події: назва зі списку категорій у системному повідомленні"), false))
             with { Label = "створення події" },
         Tool("get_events",
             "Отримати події за період (включно).",
@@ -31,12 +33,13 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             ("date_to", Text("Остання дата, yyyy-MM-dd; типово та сама, що date_from"), false))
             with { Label = "читання календаря" },
         Tool("move_event",
-            "Перенести або подовжити наявну подію. Ідентифікатор береться з get_events. " +
+            "Перенести чи подовжити наявну подію або змінити її категорію. Ідентифікатор береться з get_events. " +
             "Для перенесення завжди використовуй цей інструмент, а не видалення й створення заново. " +
             "Коли зсуваєш кілька подій уперед, починай з найпізнішої.",
             ("event_id", Text("Ідентифікатор події"), true),
             ("start", Text("Новий початок, yyyy-MM-ddTHH:mm; без нього початок не змінюється"), false),
-            ("end", Text("Новий кінець, yyyy-MM-ddTHH:mm; без нього тривалість не змінюється"), false))
+            ("end", Text("Новий кінець, yyyy-MM-ddTHH:mm; без нього тривалість не змінюється"), false),
+            ("category", Text("Нова категорія: назва зі списку категорій; без неї категорія не змінюється"), false))
             with { Label = "перенесення події" },
         Tool("delete_event",
             "Видалити подію разом з її нагадуваннями (не для перенесення). Ідентифікатор береться з get_events.",
@@ -51,6 +54,15 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             ("not_before", Text("Не пропонувати час раніше цього, HH:mm (наприклад, з уподобань людини «після 18:00»)"), false))
             with { Label = "пошук вільного часу" }
     ];
+
+    public async Task<string?> BuildAsync(string query, CancellationToken ct = default)
+    {
+        var names = (await categories.GetAllAsync(ct)).Select(c => c.Name).ToList();
+        return names.Count == 0
+            ? null
+            : $"Категорії подій: {string.Join(", ", names)}. Створюючи подію, вкажи в category відповідну; " +
+              "якщо жодна не підходить, не вказуй.";
+    }
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
         toolName switch
@@ -91,7 +103,11 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
 
             var participants = parameters.StringList("participants");
             var with = participants.Count > 0 ? $", учасники: {string.Join(", ", participants)}" : "";
-            return ModuleResult.Ok($"нова подія «{title}»: {Show(start, end)}{with}");
+            var (category, unknown) = await FindCategoryAsync(parameters, ct);
+            if (unknown is not null)
+                return ModuleResult.Fail(unknown);
+            var of = category is null ? "" : $", категорія: {category.Name}";
+            return ModuleResult.Ok($"нова подія «{title}»: {Show(start, end)}{with}{of}");
         }
 
         var id = parameters.RequiredString("event_id");
@@ -104,6 +120,12 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         var (moved, _, error) = await PlanMoveAsync(parameters, ct);
         if (error is not null && earlier.Count == 0)
             return ModuleResult.Fail(error);
+
+        if (moved is not null && moved.Start == original.Start && moved.End == original.End)
+        {
+            var (category, _) = await FindCategoryAsync(parameters, ct);
+            return ModuleResult.Ok($"змінити категорію «{original.Title}» на «{category!.Name}»");
+        }
 
         var target = moved is null ? "на новий час" : $"→ {Show(moved.Start, moved.End)}";
         return ModuleResult.Ok($"перенести «{original.Title}»: {Show(original.Start, original.End)} {target}");
@@ -129,11 +151,15 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         if (conflicts.Count > 0)
             return Busy(conflicts);
 
+        var (category, unknown) = await FindCategoryAsync(args, ct);
+        if (unknown is not null)
+            return ModuleResult.Fail(unknown);
+
         var participants = new List<string>();
         foreach (var name in args.StringList("participants"))
             participants.Add(await ResolveNameAsync(name, ctx, ct));
 
-        var calendarEvent = new CalendarEvent(NewId(), title, start, end, participants);
+        var calendarEvent = new CalendarEvent(NewId(), title, start, end, participants) { CategoryId = category?.Id };
         await calendar.AddAsync(calendarEvent, ct);
 
         var reminder = await AddReminderAsync(calendarEvent, args.OptionalInt("reminder_minutes_before") ?? DefaultReminderMinutes, ctx, ct);
@@ -177,7 +203,29 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         var from = args.RequiredDateTime("date_from").Date;
         var to = args.OptionalString("date_to") is null ? from : args.RequiredDateTime("date_to").Date;
         var events = await calendar.GetAsync(from, to.AddDays(1), ct);
-        return Result(events);
+        var names = (await categories.GetAllAsync(ct)).ToDictionary(c => c.Id, c => c.Name);
+        return Result(events.Select(e => new
+        {
+            e.Id,
+            e.Title,
+            e.Start,
+            e.End,
+            e.Participants,
+            Category = e.CategoryId is null ? null : names.GetValueOrDefault(e.CategoryId)
+        }));
+    }
+
+    /// <summary>The category named in the arguments, or the reason it cannot be used.</summary>
+    private async Task<(EventCategory? Category, string? Error)> FindCategoryAsync(JsonObject args, CancellationToken ct)
+    {
+        if (args.OptionalString("category") is not { } name)
+            return (null, null);
+
+        var all = await categories.GetAllAsync(ct);
+        var found = all.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return found is not null
+            ? (found, null)
+            : (null, $"Немає категорії «{name}». Доступні: {string.Join(", ", all.Select(c => c.Name))}.");
     }
 
     /// <summary>All checks run before anything changes, so a refused move leaves the event as it was.</summary>
@@ -203,9 +251,19 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         var start = args.OptionalString("start") is null ? original.Start : args.RequiredDateTime("start");
         var end = args.OptionalString("end") is null ? start + (original.End - original.Start) : args.RequiredDateTime("end");
         var now = clock.GetLocalNow().DateTime;
+        var (category, unknown) = await FindCategoryAsync(args, ct);
+        if (unknown is not null)
+            return (null, null, unknown);
 
+        var categoryId = category?.Id ?? original.CategoryId;
         if (start == original.Start && end == original.End)
-            return (null, null, "Новий час не відрізняється від поточного.");
+        {
+            // Only the category changes, so the time rules do not apply.
+            return categoryId == original.CategoryId
+                ? (null, null, "Новий час не відрізняється від поточного.")
+                : (original with { CategoryId = categoryId }, original, null);
+        }
+
         if (end <= start || end - start > TimeSpan.FromDays(1))
             return (null, null, "Кінець має бути пізніше за початок, а тривалість — не більше доби.");
         // An event that has already begun may keep its start, e.g. when it is extended.
@@ -217,7 +275,7 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         var conflicts = (await calendar.GetAsync(start, end, ct)).Where(e => e.Id != id).ToList();
         return conflicts.Count > 0
             ? (null, null, BusyText(conflicts))
-            : (original with { Start = start, End = end }, original, null);
+            : (original with { Start = start, End = end, CategoryId = categoryId }, original, null);
     }
 
     private async Task<CalendarEvent?> FindEventAsync(string id, CancellationToken ct) =>

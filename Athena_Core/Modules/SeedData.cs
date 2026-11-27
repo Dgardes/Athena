@@ -1,15 +1,18 @@
 using Athena_Core.Core;
+using Athena_Core.Modules.Calendar;
 using Athena_Core.Modules.People;
 
 namespace Athena_Core.Modules;
 
 /// <summary>Test data for the demo and the experiment; calendar dates are relative to the current week.</summary>
-public sealed class SeedData(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock)
+public sealed class SeedData(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock, ICategoryStore categories)
 {
     private const string MarkerKey = "meta/seeded";
 
     public async Task EnsureSeededAsync(CancellationToken ct = default)
     {
+        // Also for databases seeded before categories existed.
+        await categories.EnsureDefaultsAsync(ct);
         if (await storage.GetAsync<bool>(MarkerKey, ct))
             return;
 
@@ -29,7 +32,10 @@ public sealed class SeedData(IStorageProvider storage, ICalendarProvider calenda
                 title,
                 monday.AddDays(day) + TimeSpan.Parse(from),
                 monday.AddDays(day) + TimeSpan.Parse(to),
-                participants), ct);
+                participants)
+            {
+                CategoryId = CategoryOf(title)
+            }, ct);
         }
 
         foreach (var (daysAgo, user, assistant) in Episodes())
@@ -37,6 +43,15 @@ public sealed class SeedData(IStorageProvider storage, ICalendarProvider calenda
 
         await storage.SetAsync(MarkerKey, true, ct);
     }
+
+    private static string? CategoryOf(string title) => title switch
+    {
+        "Робота" => "cat-work",
+        "Синхронізація з Оленою" or "Обід із Софією" => "cat-meeting",
+        "Спортзал" or "Футбол з Андрієм" or "Настільні ігри" => "cat-hobby",
+        "Поїздка до мами" => null,
+        _ => "cat-study"
+    };
 
     private static IEnumerable<Person> People() =>
     [

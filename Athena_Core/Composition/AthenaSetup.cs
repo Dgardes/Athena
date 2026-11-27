@@ -48,7 +48,10 @@ public static class AthenaSetup
         services.AddSingleton<ICalendarEditor, CalendarEditor>();
         services.AddSingleton<SeedData>();
 
-        services.AddSingleton<IModule, CalendarModule>();
+        services.AddSingleton<ICategoryStore, CategoryStore>();
+        services.AddSingleton<CalendarModule>();
+        services.AddSingleton<IModule>(sp => sp.GetRequiredService<CalendarModule>());
+        services.AddSingleton<IPromptSection>(sp => sp.GetRequiredService<CalendarModule>());
         services.AddSingleton<AlarmModule>();
         services.AddSingleton<IModule>(sp => sp.GetRequiredService<AlarmModule>());
         services.AddSingleton<IReminderMonitor>(sp => sp.GetRequiredService<AlarmModule>());

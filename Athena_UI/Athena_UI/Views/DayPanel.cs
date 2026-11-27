@@ -1,5 +1,6 @@
 using System.Globalization;
 using Athena_Core.Core;
+using Athena_Core.Modules.Calendar;
 
 namespace Athena_UI.Views
 {
@@ -11,13 +12,15 @@ namespace Athena_UI.Views
         private readonly ICalendarProvider _calendar;
         private readonly TimeProvider _clock;
         private readonly EventEditor _editor;
+        private readonly ICategoryStore _categories;
         private readonly Label _title = Ui.Heading("");
         private readonly VerticalStackLayout _events = new() { Spacing = Ui.Space };
         private readonly Grid _days = new() { ColumnSpacing = 2 };
         private DateTime _day;
 
-        public DayPanel(ICalendarProvider calendar, TimeProvider clock, EventEditor editor)
+        public DayPanel(ICalendarProvider calendar, TimeProvider clock, EventEditor editor, ICategoryStore categories)
         {
+            _categories = categories;
             _calendar = calendar;
             _clock = clock;
             _editor = editor;
@@ -61,6 +64,7 @@ namespace Athena_UI.Views
         {
             var day = _day;
             var events = await _calendar.GetAsync(day, day.AddDays(1));
+            var categories = await _categories.GetAllAsync();
             // Another day may have been chosen while this one was being read.
             if (day != _day)
                 return;
@@ -70,12 +74,12 @@ namespace Athena_UI.Views
             if (events.Count == 0)
                 _events.Add(Ui.Muted("Подій немає", 13));
             foreach (var calendarEvent in events)
-                _events.Add(Card(calendarEvent));
+                _events.Add(Card(calendarEvent, categories));
 
             DrawDays();
         }
 
-        private View Card(CalendarEvent calendarEvent)
+        private View Card(CalendarEvent calendarEvent, IReadOnlyList<EventCategory> categories)
         {
             var text = Ui.Column(2,
                 Ui.Muted($"{calendarEvent.Start:HH:mm}–{calendarEvent.End:HH:mm}"),
@@ -83,7 +87,21 @@ namespace Athena_UI.Views
             if (calendarEvent.Participants.Count > 0)
                 text.Add(Ui.Muted(string.Join(", ", calendarEvent.Participants)));
 
-            var card = Ui.Card(text, radius: 12, padding: 12);
+            // A stripe of the category colour on the left edge.
+            var stripe = new BoxView { WidthRequest = 4, CornerRadius = 2 };
+            if (CategoryColours.Of(calendarEvent.CategoryId, categories) is { } colours)
+                stripe.Color = colours.Background;
+            else
+                stripe.Themed(BoxView.ColorProperty, Colour.Line);
+            var content = new Grid
+            {
+                ColumnSpacing = Ui.Space,
+                ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)]
+            };
+            content.Add(stripe, 0);
+            content.Add(text, 1);
+
+            var card = Ui.Card(content, radius: 12, padding: 12);
             card.OnTap(async () =>
             {
                 if (await _editor.EditAsync(calendarEvent))

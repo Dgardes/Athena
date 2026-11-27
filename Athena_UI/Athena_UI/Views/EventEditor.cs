@@ -5,7 +5,7 @@ using Athena_Core.Modules.Calendar;
 namespace Athena_UI.Views
 {
     /// <summary>The dialog to add, view, change, move or delete an event by hand.</summary>
-    public sealed class EventEditor(Dialogs dialogs, ICalendarEditor editor, TimeProvider clock)
+    public sealed class EventEditor(Dialogs dialogs, ICalendarEditor editor, ICategoryStore categories, TimeProvider clock)
     {
         private static readonly (string Title, int Minutes)[] Reminders =
         [
@@ -21,11 +21,11 @@ namespace Athena_UI.Views
             var now = clock.GetLocalNow().DateTime;
             // The next full hour today, otherwise the morning.
             var hour = day.Date == now.Date ? Math.Min(now.Hour + 1, 23) : 10;
-            return ShowAsync(null, day.Date.AddHours(hour), day.Date.AddHours(hour + 1), 60);
+            return ShowDialogAsync(null, day.Date.AddHours(hour), day.Date.AddHours(hour + 1), 60);
         }
 
         public async Task<bool> EditAsync(CalendarEvent calendarEvent) =>
-            await ShowAsync(calendarEvent, calendarEvent.Start, calendarEvent.End,
+            await ShowDialogAsync(calendarEvent, calendarEvent.Start, calendarEvent.End,
                 await editor.ReminderMinutesAsync(calendarEvent));
 
         private static Entry Clock(DateTime time, string name)
@@ -42,8 +42,15 @@ namespace Athena_UI.Views
                 ? time.ToTimeSpan()
                 : null;
 
-        private Task<bool> ShowAsync(CalendarEvent? existing, DateTime start, DateTime end, int reminder)
+        private async Task<bool> ShowDialogAsync(CalendarEvent? existing, DateTime start, DateTime end, int reminder)
         {
+            var all = await categories.GetAllAsync();
+            var names = new List<string> { "Без категорії" };
+            names.AddRange(all.Select(c => c.Name));
+            var category = new Picker { ItemsSource = names };
+            category.SelectedIndex = all.ToList().FindIndex(c => c.Id == existing?.CategoryId) + 1;
+            SemanticProperties.SetDescription(category, "Категорія");
+
             var title = Ui.Input(existing?.Title, "Назва події");
             var date = new DatePicker { Date = start.Date, Format = "dd.MM.yyyy" };
             // Plain fields: the Windows time picker is too wide to put two next to a date.
@@ -65,10 +72,11 @@ namespace Athena_UI.Views
             var fields = Ui.Column(16,
                 Ui.Field("Назва", title),
                 times,
+                Ui.Field("Категорія", category),
                 Ui.Field("Учасники", participants),
                 Ui.Field("Нагадати", remind));
 
-            return dialogs.EditAsync(
+            return await dialogs.EditAsync(
                 existing is null ? "Нова подія" : "Подія",
                 fields,
                 save: () =>
@@ -83,11 +91,12 @@ namespace Athena_UI.Views
                     if (ends.TimeOfDay == TimeSpan.Zero)
                         ends = ends.AddDays(1);
 
-                    var names = (participants.Text ?? "")
+                    var people = (participants.Text ?? "")
                         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     return editor.SaveAsync(new EventDraft(
-                        existing?.Id, title.Text ?? "", begins, ends, names,
-                        options[Math.Max(remind.SelectedIndex, 0)].Minutes));
+                        existing?.Id, title.Text ?? "", begins, ends, people,
+                        options[Math.Max(remind.SelectedIndex, 0)].Minutes,
+                        category.SelectedIndex > 0 ? all[category.SelectedIndex - 1].Id : null));
                 },
                 delete: existing is null ? null : () => editor.DeleteAsync(existing.Id),
                 deleteQuestion: $"Подію «{existing?.Title}» та її нагадування буде видалено.");
