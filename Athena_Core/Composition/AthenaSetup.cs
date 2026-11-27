@@ -69,6 +69,9 @@ public static class AthenaSetup
         return services;
     }
 
+    /// <summary>ATHENA_DB points both clients at another database, e.g. a throwaway one for testing.</summary>
     public static string DefaultDatabasePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Athena", "athena.db");
+        Environment.GetEnvironmentVariable("ATHENA_DB") is { Length: > 0 } path
+            ? path
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Athena", "athena.db");
 }
