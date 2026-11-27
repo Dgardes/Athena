@@ -19,11 +19,13 @@ public sealed class AlarmModule(IStorageProvider storage, INotificationService n
         Tool("set_reminder",
             "Поставити нагадування на конкретний час.",
             ("text", Text("Про що нагадати"), true),
-            ("at", Text("Коли, yyyy-MM-ddTHH:mm"), true)),
-        Tool("list_reminders", "Список активних нагадувань."),
+            ("at", Text("Коли, yyyy-MM-ddTHH:mm"), true))
+            with { Label = "створення нагадування" },
+        Tool("list_reminders", "Список активних нагадувань.") with { Label = "читання нагадувань" },
         Tool("delete_reminder",
             "Видалити нагадування. Ідентифікатор береться з list_reminders.",
             ("reminder_id", Text("Ідентифікатор нагадування"), true))
+            with { Label = "видалення нагадування" }
     ];
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>

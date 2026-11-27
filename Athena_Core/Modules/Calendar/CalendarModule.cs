@@ -22,21 +22,25 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             ("start", Text("Початок, yyyy-MM-ddTHH:mm"), true),
             ("duration_minutes", Integer("Тривалість у хвилинах"), true),
             ("participants", TextList("Імена учасників, крім користувача"), false),
-            ("reminder_minutes_before", Integer("За скільки хвилин нагадати (типово 60, 0 — без нагадування)"), false)),
+            ("reminder_minutes_before", Integer("За скільки хвилин нагадати (типово 60, 0 — без нагадування)"), false))
+            with { Label = "створення події" },
         Tool("get_events",
             "Отримати події за період (включно).",
             ("date_from", Text("Перша дата, yyyy-MM-dd"), true),
-            ("date_to", Text("Остання дата, yyyy-MM-dd; типово та сама, що date_from"), false)),
+            ("date_to", Text("Остання дата, yyyy-MM-dd; типово та сама, що date_from"), false))
+            with { Label = "читання календаря" },
         Tool("move_event",
             "Перенести або подовжити наявну подію. Ідентифікатор береться з get_events. " +
             "Для перенесення завжди використовуй цей інструмент, а не видалення й створення заново. " +
             "Коли зсуваєш кілька подій уперед, починай з найпізнішої.",
             ("event_id", Text("Ідентифікатор події"), true),
             ("start", Text("Новий початок, yyyy-MM-ddTHH:mm; без нього початок не змінюється"), false),
-            ("end", Text("Новий кінець, yyyy-MM-ddTHH:mm; без нього тривалість не змінюється"), false)),
+            ("end", Text("Новий кінець, yyyy-MM-ddTHH:mm; без нього тривалість не змінюється"), false))
+            with { Label = "перенесення події" },
         Tool("delete_event",
             "Видалити подію разом з її нагадуваннями (не для перенесення). Ідентифікатор береться з get_events.",
-            ("event_id", Text("Ідентифікатор події"), true)),
+            ("event_id", Text("Ідентифікатор події"), true))
+            with { Label = "видалення події" },
         Tool("find_free_slot",
             "Знайти вільні вікна в календарі: найраніше вікно кожного дня періоду.",
             ("duration_minutes", Integer("Потрібна тривалість у хвилинах"), true),
@@ -44,6 +48,7 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             ("date_to", Text("Остання дата, yyyy-MM-dd"), true),
             ("time_of_day", Text("morning (8–12), afternoon (12–17), evening (17–22) або any (9–21)"), false),
             ("not_before", Text("Не пропонувати час раніше цього, HH:mm (наприклад, з уподобань людини «після 18:00»)"), false))
+            with { Label = "пошук вільного часу" }
     ];
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
@@ -231,7 +236,7 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             TimeSpan.FromMinutes(minutes), part, clock.GetLocalNow().DateTime, notBefore: notBefore);
 
         return slots.Count == 0
-            ? ModuleResult.Fail("Вільних вікон у цьому періоді немає.")
+            ? ModuleResult.Ok("Вільних вікон у цьому періоді немає.")
             : Result(slots.Select(s => new { start = Format(s.Start), end = Format(s.End), day = s.Start.DayOfWeek.ToString() }));
     }
 }

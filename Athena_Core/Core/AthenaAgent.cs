@@ -36,6 +36,7 @@ public sealed class AthenaAgent(
 
         var proposals = new List<PendingAction>();
         var invocations = new List<ToolInvocation>();
+        var failures = new ToolFailures(router);
         var usage = TokenUsage.Zero;
         var retryDelay = TimeSpan.Zero;
         var modelCalls = 0;
@@ -68,13 +69,17 @@ public sealed class AthenaAgent(
                 {
                     if (router.RequiresConfirmation(call.Name))
                     {
-                        results.Add(await ProposeAsync(call, proposals, ct));
+                        var proposed = await ProposeAsync(call, proposals, ct);
+                        failures.Track(call, proposed.Success, proposed.Content);
+                        results.Add(proposed.Success ? proposed : Failed(proposed));
                         continue;
                     }
 
                     var result = await router.DispatchAsync(call.Name, call.Arguments, moduleContext, ct);
-                    results.Add(new ToolResult(call.Id, call.Name, result.Success, result.Content));
+                    var toolResult = new ToolResult(call.Id, call.Name, result.Success, result.Content);
+                    results.Add(result.Success ? toolResult : Failed(toolResult));
                     invocations.Add(Invocation(call.Name, call.Arguments, result));
+                    failures.Track(call, result.Success, result.Content);
                 }
 
                 session.Add(new ChatMessage(ChatRole.Tool, ToolResults: results));
@@ -91,6 +96,10 @@ public sealed class AthenaAgent(
             answer = "Не вдалося завершити запит: перевищено ліміт кроків.";
             session.Add(new ChatMessage(ChatRole.Assistant, answer));
         }
+
+        // Whatever the model wrote, the program itself says what did not work.
+        if (failures.Notice() is { } notice)
+            answer = $"{answer}\n\n{notice}".Trim();
 
         session.Pending = proposals;
         if (proposals.Count > 0)
@@ -116,6 +125,13 @@ public sealed class AthenaAgent(
             $"Ще не збережено: {description.Content}. Користувачу покажуть це й попросять підтвердити. " +
             "Не викликай інструмент повторно і не стверджуй, що збережено.");
     }
+
+    /// <summary>The result the model sees when a call failed.</summary>
+    private static ToolResult Failed(ToolResult result) => result with
+    {
+        Content = $"ПОМИЛКА: {result.Content} Дію не виконано і даних не отримано. " +
+            "Не вгадуй результат: прямо скажи користувачу, що це не вдалося."
+    };
 
     /// <summary>Executes or drops the proposed calls without asking the model.</summary>
     private async Task<AssistantResponse> ResolvePendingAsync(

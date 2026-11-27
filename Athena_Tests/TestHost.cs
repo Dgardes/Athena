@@ -77,16 +77,18 @@ internal sealed class TestHost : IAsyncDisposable
 
     public T Get<T>() where T : notnull => _services.GetRequiredService<T>();
 
-    public static async Task<TestHost> CreateAsync(bool withMemory = true, DateTime? now = null)
+    public static async Task<TestHost> CreateAsync(
+        bool withMemory = true, DateTime? now = null, Action<IServiceCollection>? configure = null)
     {
         var llm = new FakeLlmProvider();
         var notifications = new RecordingNotifications();
-        var services = new ServiceCollection()
+        var collection = new ServiceCollection()
             .AddSingleton<TimeProvider>(new ReferenceClock(now ?? Now))
             .AddSingleton<ILLMProvider>(llm)
             .AddSingleton<INotificationService>(notifications)
-            .AddAthena(SqliteStorageProvider.InMemory, withMemory)
-            .BuildServiceProvider();
+            .AddAthena(SqliteStorageProvider.InMemory, withMemory);
+        configure?.Invoke(collection);
+        var services = collection.BuildServiceProvider();
 
         await services.GetRequiredService<SeedData>().EnsureSeededAsync();
         return new TestHost(services, llm, notifications);

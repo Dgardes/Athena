@@ -28,7 +28,8 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
     [
         Tool("find_person",
             "Знайти людину в People Graph за ім'ям, прізвиськом, типом зв'язку або вподобанням.",
-            ("query", Text("Ім'я, прізвисько, тип зв'язку (замовник, колега, друг) або ключове слово"), true)),
+            ("query", Text("Ім'я, прізвисько, тип зв'язку (замовник, колега, друг) або ключове слово"), true))
+            with { Label = "пошук людини" },
         Tool("save_person",
             "Додати нову людину або оновити дані наявної.",
             ("name", Text("Ім'я та прізвище"), true),
@@ -38,11 +39,13 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
             ("telegram", Text("Telegram"), false),
             ("birthday", Text("День народження, yyyy-MM-dd"), false),
             ("relation", Text("Ким доводиться користувачу: друг, колега, замовник тощо"), false),
-            ("notes", Text("Нотатки"), false)),
+            ("notes", Text("Нотатки"), false))
+            with { Label = "збереження людини" },
         Tool("add_person_fact",
             "Запам'ятати новий факт або вподобання про вже відому людину.",
             ("name", Text("Ім'я людини"), true),
             ("fact", Text("Факт або вподобання"), true))
+            with { Label = "запис факту про людину" }
     ];
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>

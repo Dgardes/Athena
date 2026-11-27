@@ -23,7 +23,11 @@ public sealed record ChatMessage(
     object? ProviderState = null);
 
 /// <param name="Parameters">JSON Schema of the tool arguments.</param>
-public sealed record ToolDefinition(string Name, string Description, JsonObject Parameters);
+public sealed record ToolDefinition(string Name, string Description, JsonObject Parameters)
+{
+    /// <summary>What the tool does, in the user's language; used when the program reports on it itself.</summary>
+    public string? Label { get; init; }
+}
 
 public sealed record LLMSettings
 {

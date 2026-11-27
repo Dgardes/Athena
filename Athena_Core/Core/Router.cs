@@ -31,6 +31,8 @@ public sealed class Router
 
     public string? FindModuleId(string toolName) => _toolOwners.GetValueOrDefault(toolName)?.Id;
 
+    public string LabelOf(string toolName) => Tools.FirstOrDefault(t => t.Name == toolName)?.Label ?? toolName;
+
     public Task<ModuleResult> DispatchAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
         _toolOwners.TryGetValue(toolName, out var module)
             ? ExecuteSafelyAsync(module, toolName, parameters, ctx, ct)
