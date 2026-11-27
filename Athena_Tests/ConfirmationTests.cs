@@ -11,13 +11,21 @@ public class ConfirmationTests
     private static async Task<Person?> FindAsync(TestHost host, string name) =>
         (await host.Get<IPeopleDirectory>().GetAllAsync()).FirstOrDefault(p => p.Name == name);
 
+    /// <summary>A host where saving people is set to "ask first".</summary>
+    private static async Task<TestHost> CreateAskingAsync()
+    {
+        var host = await TestHost.CreateAsync();
+        await host.Get<IAutonomySettings>().SetAsync(ActionKind.SavePerson, AutonomyMode.Ask);
+        return host;
+    }
+
     private static async Task<bool> KnowsGreenTeaAsync(TestHost host) =>
         (await FindAsync(host, "Олена Мельник"))!.Preferences.Contains("любить зелений чай");
 
     [Fact]
     public async Task PersonIsShownFirstAndSavedOnlyAfterYes()
     {
-        await using var host = await TestHost.CreateAsync();
+        await using var host = await CreateAskingAsync();
         host.Llm.Call("save_person", NewPerson).Reply("Перевірте дані.");
 
         var proposal = await host.AskAsync("Запиши сусіда Петра Сидоренка");
@@ -25,13 +33,13 @@ public class ConfirmationTests
         Assert.Null(await FindAsync(host, "Петро Сидоренко"));
         Assert.Contains("нова людина «Петро Сидоренко»", proposal.Text);
         Assert.Contains("+380 00 000 00 00", proposal.Text);
-        Assert.Contains("Зберегти?", proposal.Text);
+        Assert.Contains("Підтвердити?", proposal.Text);
         Assert.Empty(proposal.ToolInvocations);
 
         var confirmed = await host.AskAsync("Так.");
 
         Assert.NotNull(await FindAsync(host, "Петро Сидоренко"));
-        Assert.StartsWith("Збережено", confirmed.Text);
+        Assert.StartsWith("Виконано", confirmed.Text);
         Assert.Equal(0, confirmed.ModelCalls);
         Assert.True(Assert.Single(confirmed.ToolInvocations).Success);
     }
@@ -41,7 +49,7 @@ public class ConfirmationTests
     [InlineData("Не треба")]
     public async Task FactIsNotSavedAfterNo(string reply)
     {
-        await using var host = await TestHost.CreateAsync();
+        await using var host = await CreateAskingAsync();
         host.Llm.Call("add_person_fact", NewFact).Reply("");
 
         var proposal = await host.AskAsync("Запам'ятай, що Олена любить зелений чай");
@@ -55,7 +63,7 @@ public class ConfirmationTests
     [Fact]
     public async Task AnotherMessageDropsTheProposal()
     {
-        await using var host = await TestHost.CreateAsync();
+        await using var host = await CreateAskingAsync();
         host.Llm.Call("add_person_fact", NewFact).Reply("").Reply("Нагадувань немає.").Reply("Що саме?");
 
         await host.AskAsync("Запам'ятай, що Олена любить зелений чай");
@@ -68,7 +76,7 @@ public class ConfirmationTests
     [Fact]
     public async Task ResetDropsTheProposalAndNothingReachesTheEpisodeLog()
     {
-        await using var host = await TestHost.CreateAsync();
+        await using var host = await CreateAskingAsync();
         host.Llm.Call("add_person_fact", NewFact).Reply("");
         await host.AskAsync("Запам'ятай, що Олена любить зелений чай");
 
@@ -82,7 +90,7 @@ public class ConfirmationTests
     [Fact]
     public async Task NewPersonAndFactAboutThemAreConfirmedTogether()
     {
-        await using var host = await TestHost.CreateAsync();
+        await using var host = await CreateAskingAsync();
         host.Llm.Call("save_person", NewPerson)
             .Call("add_person_fact", """{"name":"Петро Сидоренко","fact":"має собаку"}""")
             .Reply("");
@@ -96,12 +104,12 @@ public class ConfirmationTests
     [Fact]
     public async Task FactAboutUnknownPersonFailsWithoutAProposal()
     {
-        await using var host = await TestHost.CreateAsync();
+        await using var host = await CreateAskingAsync();
         host.Llm.Call("add_person_fact", """{"name":"Борис","fact":"грає на гітарі"}""").Reply("Такої людини не знаю.");
 
         var response = await host.AskAsync("Борис грає на гітарі");
 
-        Assert.DoesNotContain("Зберегти?", response.Text);
+        Assert.DoesNotContain("Підтвердити?", response.Text);
         Assert.Empty(host.Get<SessionManager>().Pending);
     }
 }

@@ -38,16 +38,16 @@ public sealed class Router
             ? ExecuteSafelyAsync(module, toolName, parameters, ctx, ct)
             : Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"));
 
-    public bool RequiresConfirmation(string toolName) =>
-        _toolOwners.GetValueOrDefault(toolName) is IConfirmableModule module && module.RequiresConfirmation(toolName);
+    public ActionKind? ActionKindOf(string toolName) =>
+        (_toolOwners.GetValueOrDefault(toolName) as IChangingModule)?.GetActionKind(toolName);
 
-    /// <summary>What a call that requires confirmation would save.</summary>
+    /// <summary>What a call that changes data would do.</summary>
     public async Task<ModuleResult> DescribeAsync(
         string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default)
     {
         try
         {
-            return await ((IConfirmableModule)_toolOwners[toolName]).DescribeAsync(toolName, parameters, earlier, ct);
+            return await ((IChangingModule)_toolOwners[toolName]).DescribeAsync(toolName, parameters, earlier, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

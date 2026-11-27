@@ -6,7 +6,7 @@ namespace Athena_Core.Modules.Alarm;
 
 /// <summary>Reminders; delivery goes through the client's notification service.</summary>
 public sealed class AlarmModule(IStorageProvider storage, INotificationService notifications, TimeProvider clock)
-    : IModule, IReminderMonitor
+    : IChangingModule, IReminderMonitor
 {
     private const string Prefix = "reminders/";
 
@@ -36,6 +36,30 @@ public sealed class AlarmModule(IStorageProvider storage, INotificationService n
             "delete_reminder" => DeleteAsync(parameters, ct),
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
         };
+
+    public ActionKind? GetActionKind(string toolName) =>
+        toolName is "set_reminder" or "delete_reminder" ? ActionKind.Reminder : null;
+
+    public async Task<ModuleResult> DescribeAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default)
+    {
+        if (toolName == "set_reminder")
+        {
+            var text = parameters.RequiredString("text");
+            var at = parameters.RequiredDateTime("at");
+            return at <= clock.GetLocalNow().DateTime
+                ? ModuleResult.Fail($"Час {Format(at)} уже минув.")
+                : ModuleResult.Ok($"нагадування «{text}» на {Show(at)}");
+        }
+
+        var id = parameters.OptionalString("reminder_id");
+        var reminder = (await GetActiveAsync(ct)).FirstOrDefault(r => r.Id == id);
+        return reminder is null
+            ? ModuleResult.Fail("Нагадування не знайдено.")
+            : ModuleResult.Ok($"видалити нагадування «{reminder.Text}» ({Show(reminder.At)})");
+    }
+
+    private static string Show(DateTime at) => at.ToString("dd.MM HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     public Task<IReadOnlyList<Reminder>> GetActiveAsync(CancellationToken ct = default) =>
         storage.QueryAsync<Reminder>(Prefix, r => !r.Delivered, ct);

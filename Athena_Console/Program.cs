@@ -14,7 +14,8 @@ const string Usage =
       --db <шлях>           файл бази (типово %LOCALAPPDATA%\Athena\athena.db)
       --now <дата-час>      умовний поточний час, наприклад 2026-11-26T09:00
       --ask <текст>         виконати запит і вийти (можна вказати кілька разів)
-    Команди в чаті: /reset — нова розмова, /exit — вихід.
+    Команди в чаті: /reset — нова розмова, /settings — самостійність асистента,
+    /set <дія> ask|auto — змінити її, /exit — вихід.
     """;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -103,6 +104,12 @@ try
 
     async Task<bool> AskAsync(string text)
     {
+        if (await provider.GetRequiredService<SettingsCommands>().TryHandleAsync(text) is { } reply)
+        {
+            Console.WriteLine(reply);
+            return true;
+        }
+
         try
         {
             var response = await agent.HandleAsync(new UserRequest(text, clock.GetLocalNow()));

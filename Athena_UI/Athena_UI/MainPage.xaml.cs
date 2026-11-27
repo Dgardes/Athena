@@ -23,6 +23,7 @@ namespace Athena_UI
         private readonly TimeProvider _clock;
         private readonly AppData _data;
         private readonly IReminderMonitor _reminders;
+        private readonly SettingsCommands _commands;
         private bool _busy;
         private bool _watching;
 
@@ -33,9 +34,11 @@ namespace Athena_UI
             TimeProvider clock,
             AppData data,
             IReminderMonitor reminders,
+            SettingsCommands commands,
             UiNotificationService notifications)
         {
             InitializeComponent();
+            _commands = commands;
             _agent = agent;
             _session = session;
             _clock = clock;
@@ -77,6 +80,12 @@ namespace Athena_UI
             try
             {
                 await _data.EnsureReadyAsync();
+                if (await Task.Run(() => _commands.TryHandleAsync(text)) is { } reply)
+                {
+                    _lines.Add(ChatLine.FromAssistant(reply));
+                    return;
+                }
+
                 var response = await Task.Run(() => _agent.HandleAsync(new UserRequest(text, _clock.GetLocalNow())));
                 var actions = string.Join(", ", response.ToolInvocations.Select(t => t.Success ? t.ToolName : $"{t.ToolName} (помилка)"));
                 var details = actions.Length > 0 ? $"дії: {actions}" : "";

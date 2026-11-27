@@ -48,15 +48,16 @@ public interface IModule
 }
 
 /// <summary>
-/// A module with tools whose effect needs the user's consent: the agent first shows
-/// what would happen and executes the call only after the user confirms.
+/// A module with tools that change data. Depending on the autonomy settings the agent
+/// runs such a call at once or first shows what would happen and waits for consent.
 /// </summary>
-public interface IConfirmableModule : IModule
+public interface IChangingModule : IModule
 {
-    bool RequiresConfirmation(string toolName);
+    /// <summary>Null for tools that only read.</summary>
+    ActionKind? GetActionKind(string toolName);
 
     /// <summary>
-    /// Says in the user's language what the call would save, without saving.
+    /// Says in the user's language what the call would change, without changing anything.
     /// Fails when the call cannot be executed.
     /// </summary>
     /// <param name="earlier">Calls already waiting for confirmation; they will be executed first.</param>

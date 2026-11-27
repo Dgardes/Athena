@@ -18,6 +18,8 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton(sp => new Lazy<Router>(sp.GetRequiredService<Router>));
         services.AddSingleton<IModuleContext, ModuleContext>();
         services.AddSingleton<SessionManager>();
+        services.AddSingleton<IAutonomySettings, StoredAutonomySettings>();
+        services.AddSingleton<SettingsCommands>();
         services.AddSingleton<MemoryInjector>();
         services.AddSingleton<AthenaAgent>();
         return services;

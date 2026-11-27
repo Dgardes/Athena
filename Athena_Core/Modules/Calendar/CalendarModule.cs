@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Athena_Core.Core;
 using static Athena_Core.Modules.ToolSupport;
@@ -5,7 +6,7 @@ using static Athena_Core.Modules.ToolSupport;
 namespace Athena_Core.Modules.Calendar;
 
 /// <summary>Events and free-time search. Uses People and Alarm only through the module context.</summary>
-public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider clock) : IModule
+public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider clock) : IChangingModule
 {
     private const int DefaultReminderMinutes = 60;
     private const int MaxRangeDays = 62;
@@ -61,6 +62,55 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             "find_free_slot" => FindFreeSlotAsync(parameters, ct),
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
         };
+
+    public ActionKind? GetActionKind(string toolName) => toolName switch
+    {
+        "create_event" => ActionKind.CreateEvent,
+        "move_event" => ActionKind.MoveEvent,
+        "delete_event" => ActionKind.DeleteEvent,
+        _ => null
+    };
+
+    public async Task<ModuleResult> DescribeAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default)
+    {
+        if (toolName == "create_event")
+        {
+            var title = parameters.RequiredString("title");
+            var start = parameters.RequiredDateTime("start");
+            var end = start.AddMinutes(parameters.OptionalInt("duration_minutes") ?? 0);
+            if (end <= start)
+                return ModuleResult.Fail("Тривалість має бути додатною.");
+            if (start < clock.GetLocalNow().DateTime)
+                return ModuleResult.Fail($"Час {Format(start)} уже минув.");
+
+            // With other changes waiting, a conflict may disappear before this one runs.
+            var conflicts = earlier.Count == 0 ? await calendar.GetAsync(start, end, ct) : [];
+            if (conflicts.Count > 0)
+                return Busy(conflicts);
+
+            var participants = parameters.StringList("participants");
+            var with = participants.Count > 0 ? $", учасники: {string.Join(", ", participants)}" : "";
+            return ModuleResult.Ok($"нова подія «{title}»: {Show(start, end)}{with}");
+        }
+
+        var id = parameters.RequiredString("event_id");
+        var original = await FindEventAsync(id, ct);
+        if (original is null)
+            return ModuleResult.Fail($"Подію {id} не знайдено.");
+        if (toolName == "delete_event")
+            return ModuleResult.Ok($"видалити подію «{original.Title}» ({Show(original.Start, original.End)})");
+
+        var (moved, _, error) = await PlanMoveAsync(parameters, ct);
+        if (error is not null && earlier.Count == 0)
+            return ModuleResult.Fail(error);
+
+        var target = moved is null ? "на новий час" : $"→ {Show(moved.Start, moved.End)}";
+        return ModuleResult.Ok($"перенести «{original.Title}»: {Show(original.Start, original.End)} {target}");
+    }
+
+    private static string Show(DateTime start, DateTime end) =>
+        $"{start.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}–{end.ToString("HH:mm", CultureInfo.InvariantCulture)}";
 
     private async Task<ModuleResult> CreateEventAsync(JsonObject args, IModuleContext ctx, CancellationToken ct)
     {

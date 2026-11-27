@@ -7,7 +7,7 @@ namespace Athena_Core.Modules.People;
 
 /// <summary>People Graph: long-term memory about people and past interactions.</summary>
 public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock)
-    : IConfirmableModule, IMemoryService, IPeopleDirectory
+    : IChangingModule, IMemoryService, IPeopleDirectory
 {
     private const string PeoplePrefix = "people/";
     private const string EpisodePrefix = "episodes/";
@@ -61,7 +61,8 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
         };
 
-    public bool RequiresConfirmation(string toolName) => toolName is "save_person" or "add_person_fact";
+    public ActionKind? GetActionKind(string toolName) =>
+        toolName is "save_person" or "add_person_fact" ? ActionKind.SavePerson : null;
 
     public async Task<ModuleResult> DescribeAsync(
         string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default)

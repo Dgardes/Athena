@@ -15,6 +15,7 @@ public sealed class AthenaAgent(
     Router router,
     SessionManager session,
     MemoryInjector injector,
+    IAutonomySettings autonomy,
     LLMSettings settings,
     TimeProvider clock)
 {
@@ -29,8 +30,10 @@ public sealed class AthenaAgent(
     {
         var timer = Stopwatch.StartNew();
 
-        // Only a plain "yes" or "no" answers the proposal; anything else drops it.
+        // Only a plain "yes" or "no" answers the proposal; anything else drops it,
+        // also when this turn later fails.
         var waiting = session.Pending;
+        session.Pending = [];
         if (waiting.Count > 0 && ConfirmationReply.Parse(request.Text) is { } confirmed)
             return await ResolvePendingAsync(request, waiting, confirmed, timer, ct);
 
@@ -67,7 +70,7 @@ public sealed class AthenaAgent(
                 var results = new List<ToolResult>();
                 foreach (var call in calls)
                 {
-                    if (router.RequiresConfirmation(call.Name))
+                    if (router.ActionKindOf(call.Name) is { } kind && await autonomy.GetAsync(kind, ct) == AutonomyMode.Ask)
                     {
                         var proposed = await ProposeAsync(call, proposals, ct);
                         failures.Track(call, proposed.Success, proposed.Content);
@@ -122,8 +125,8 @@ public sealed class AthenaAgent(
             proposals.Add(new PendingAction(call.Name, call.Arguments, description.Content));
 
         return new ToolResult(call.Id, call.Name, true,
-            $"Ще не збережено: {description.Content}. Користувачу покажуть це й попросять підтвердити. " +
-            "Не викликай інструмент повторно і не стверджуй, що збережено.");
+            $"Ще не виконано: {description.Content}. Користувачу покажуть це й попросять підтвердити. " +
+            "Не викликай інструмент повторно і не стверджуй, що це зроблено.");
     }
 
     /// <summary>The result the model sees when a call failed.</summary>
@@ -137,7 +140,6 @@ public sealed class AthenaAgent(
     private async Task<AssistantResponse> ResolvePendingAsync(
         UserRequest request, IReadOnlyList<PendingAction> pending, bool confirmed, Stopwatch timer, CancellationToken ct)
     {
-        session.Pending = [];
         var invocations = new List<ToolInvocation>();
         var lines = new List<string>();
         if (confirmed)
@@ -146,12 +148,12 @@ public sealed class AthenaAgent(
             {
                 var result = await router.DispatchAsync(action.ToolName, action.Arguments, moduleContext, ct);
                 invocations.Add(Invocation(action.ToolName, action.Arguments, result));
-                lines.Add(result.Success ? $"Збережено: {action.Description}" : $"Не вдалося зберегти: {result.Content}");
+                lines.Add(result.Success ? $"Виконано: {action.Description}" : $"Не вдалося ({action.Description}): {result.Content}");
             }
         }
         else
         {
-            lines.Add("Гаразд, нічого не зберігаю.");
+            lines.Add("Гаразд, нічого не змінюю.");
         }
 
         var answer = string.Join('\n', lines);
@@ -164,5 +166,5 @@ public sealed class AthenaAgent(
         new(router.FindModuleId(toolName) ?? "?", toolName, arguments.ToJsonString(LogJson), result.Success, result.Content);
 
     private static string ConfirmationPrompt(IEnumerable<PendingAction> proposals) =>
-        $"Хочу зберегти:\n{string.Join('\n', proposals.Select(p => $"• {p.Description}"))}\nЗберегти? (так / ні)";
+        $"Потрібне ваше підтвердження:\n{string.Join('\n', proposals.Select(p => $"• {p.Description}"))}\nПідтвердити? (так / ні)";
 }
