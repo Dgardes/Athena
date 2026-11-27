@@ -102,6 +102,37 @@ public class ConfirmationTests
     }
 
     [Fact]
+    public async Task ModelsOwnClaimIsNotShownWhileNothingIsDone()
+    {
+        await using var host = await CreateAskingAsync();
+        host.Llm.Call("add_person_fact", NewFact).Reply("Записала.");
+
+        var proposal = await host.AskAsync("Запам'ятай, що Олена любить зелений чай");
+
+        Assert.StartsWith("Потрібне ваше підтвердження:", proposal.Text);
+        Assert.DoesNotContain("Записала", proposal.Text);
+    }
+
+    [Fact]
+    public async Task ButtonAnswersOnlyTheProposalItBelongsTo()
+    {
+        await using var host = await CreateAskingAsync();
+        host.Llm.Call("add_person_fact", NewFact).Reply("")
+            .Call("add_person_fact", """{"name":"Олена","fact":"має кота"}""").Reply("");
+        var old = await host.AskAsync("Олена любить зелений чай");
+        var current = await host.AskAsync("І ще в неї є кіт");
+        var agent = host.Get<AthenaAgent>();
+
+        Assert.Null(await agent.AnswerProposalAsync(old.ProposalId!, true));
+        var confirmed = await agent.AnswerProposalAsync(current.ProposalId!, true);
+
+        Assert.Contains("має кота", confirmed!.Text);
+        Assert.NotNull(confirmed.ChangeId);
+        Assert.False(await KnowsGreenTeaAsync(host));
+        Assert.Null(await agent.AnswerProposalAsync(current.ProposalId!, true));
+    }
+
+    [Fact]
     public async Task FactAboutUnknownPersonFailsWithoutAProposal()
     {
         await using var host = await CreateAskingAsync();

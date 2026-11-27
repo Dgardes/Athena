@@ -9,7 +9,17 @@ public sealed class SessionManager
     public IReadOnlyList<ChatMessage> History => _history;
 
     /// <summary>Calls proposed in the last answer and not yet confirmed.</summary>
-    public IReadOnlyList<PendingAction> Pending { get; set; } = [];
+    public IReadOnlyList<PendingAction> Pending { get; private set; } = [];
+
+    /// <summary>Distinguishes proposals, so that an old "yes" button cannot confirm a newer one.</summary>
+    public string? PendingId { get; private set; }
+
+    public string? Propose(IReadOnlyList<PendingAction> actions)
+    {
+        Pending = actions;
+        PendingId = actions.Count > 0 ? Guid.NewGuid().ToString("N")[..8] : null;
+        return PendingId;
+    }
 
     /// <summary>Facts about this conversation that the history does not show, e.g. an undo.</summary>
     public List<string> Notes { get; } = [];
@@ -19,7 +29,7 @@ public sealed class SessionManager
     public void Reset()
     {
         _history.Clear();
-        Pending = [];
+        Propose([]);
         Notes.Clear();
     }
 

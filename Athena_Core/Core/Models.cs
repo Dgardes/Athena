@@ -100,4 +100,7 @@ public sealed record AssistantResponse(
 {
     /// <summary>Identifier in the change log when this answer changed data; it can be undone.</summary>
     public string? ChangeId { get; init; }
+
+    /// <summary>Set when the answer waits for "yes" or "no".</summary>
+    public string? ProposalId { get; init; }
 }

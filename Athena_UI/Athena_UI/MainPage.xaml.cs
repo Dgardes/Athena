@@ -12,6 +12,11 @@ namespace Athena_UI
 
         public bool CanUndo => ChangeId is not null;
 
+        /// <summary>Proposal this message waits to have confirmed.</summary>
+        public string? ProposalId { get; init; }
+
+        public bool CanConfirm => ProposalId is not null;
+
         public static ChatLine FromUser(string text) => new(text, "", LayoutOptions.End, Color.FromArgb("#DFD8F7"));
 
         public static ChatLine FromAssistant(string text, string details = "") =>
@@ -82,6 +87,8 @@ namespace Athena_UI
             SetBusy(true);
             Input.Text = "";
             _lines.Add(ChatLine.FromUser(text));
+            // Any new message answers or drops an earlier proposal, so its buttons go away.
+            HideConfirmButtons();
             try
             {
                 await _data.EnsureReadyAsync();
@@ -92,9 +99,7 @@ namespace Athena_UI
                 }
 
                 var response = await Task.Run(() => _agent.HandleAsync(new UserRequest(text, _clock.GetLocalNow())));
-                var actions = string.Join(", ", response.ToolInvocations.Select(t => t.Success ? t.ToolName : $"{t.ToolName} (помилка)"));
-                var details = actions.Length > 0 ? $"дії: {actions}" : "";
-                _lines.Add(ChatLine.FromAssistant(response.Text, details) with { ChangeId = response.ChangeId });
+                Show(response);
             }
             catch (LLMException ex)
             {
@@ -105,6 +110,48 @@ namespace Athena_UI
             {
                 SetBusy(false);
             }
+        }
+
+        private void Show(AssistantResponse response)
+        {
+            var actions = string.Join(", ", response.ToolInvocations.Select(t => t.Success ? t.ToolName : $"{t.ToolName} (помилка)"));
+            var details = actions.Length > 0 ? $"дії: {actions}" : "";
+            _lines.Add(ChatLine.FromAssistant(response.Text, details) with
+            {
+                ChangeId = response.ChangeId,
+                ProposalId = response.ProposalId
+            });
+        }
+
+        private void OnYesClicked(object? sender, EventArgs e) => AnswerProposal(sender, true);
+
+        private void OnNoClicked(object? sender, EventArgs e) => AnswerProposal(sender, false);
+
+        private async void AnswerProposal(object? sender, bool confirmed)
+        {
+            if (_busy || sender is not Button { BindingContext: ChatLine { ProposalId: { } proposalId } })
+                return;
+
+            SetBusy(true);
+            HideConfirmButtons();
+            try
+            {
+                var response = await Task.Run(() => _agent.AnswerProposalAsync(proposalId, confirmed));
+                if (response is null)
+                    _lines.Add(ChatLine.Notice("Ця пропозиція вже неактуальна."));
+                else
+                    Show(response);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private void HideConfirmButtons()
+        {
+            foreach (var line in _lines.Where(l => l.CanConfirm).ToList())
+                Replace(line, line with { ProposalId = null });
         }
 
         private async void OnUndoClicked(object? sender, EventArgs e)

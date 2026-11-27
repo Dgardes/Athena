@@ -122,6 +122,8 @@ try
             foreach (var call in response.ToolInvocations)
                 Console.WriteLine($"  [{(call.Success ? "ok" : "помилка")}] {call.ToolName} {call.Arguments}");
             Console.WriteLine($"Athena> {response.Text}");
+            if (response.ProposalId is not null)
+                Console.WriteLine("  (напишіть «так» або «ні»)");
             if (response.ChangeId is not null)
                 Console.WriteLine("  (скасувати: /undo)");
             Console.WriteLine($"  ({response.Duration.TotalSeconds:F1} с, токенів: {response.Usage.Total}, викликів моделі: {response.ModelCalls})");

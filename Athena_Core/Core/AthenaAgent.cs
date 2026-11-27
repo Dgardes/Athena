@@ -34,7 +34,7 @@ public sealed class AthenaAgent(
         // Only a plain "yes" or "no" answers the proposal; anything else drops it,
         // also when this turn later fails.
         var waiting = session.Pending;
-        session.Pending = [];
+        session.Propose([]);
         if (waiting.Count > 0 && ConfirmationReply.Parse(request.Text) is { } confirmed)
             return await ResolvePendingAsync(request, waiting, confirmed, timer, ct);
 
@@ -55,6 +55,7 @@ public sealed class AthenaAgent(
             systemPrompt += $"\nВ цій розмові:\n{string.Join('\n', session.Notes.Select(n => $"- {n}"))}\n";
 
         var recording = changes.Begin();
+        var allProposed = true;
         try
         {
             while (answer is null && modelCalls < MaxModelCalls)
@@ -83,6 +84,7 @@ public sealed class AthenaAgent(
                         continue;
                     }
 
+                    allProposed = false;
                     var result = await PerformAsync(call.Name, call.Arguments, performed, ct);
                     var toolResult = new ToolResult(call.Id, call.Name, result.Success, result.Content);
                     results.Add(result.Success ? toolResult : Failed(toolResult));
@@ -113,11 +115,16 @@ public sealed class AthenaAgent(
             session.Add(new ChatMessage(ChatRole.Assistant, answer));
         }
 
+        // When nothing but proposals happened, the model has nothing to report, and it tends
+        // to claim the change is already made. Only the program's own text is shown then.
+        if (proposals.Count > 0 && allProposed)
+            answer = "";
+
         // Whatever the model wrote, the program itself says what did not work.
         if (failures.Notice() is { } notice)
             answer = $"{answer}\n\n{notice}".Trim();
 
-        session.Pending = proposals;
+        var proposalId = session.Propose(proposals);
         if (proposals.Count > 0)
             answer = $"{answer}\n\n{ConfirmationPrompt(proposals)}".Trim();
         else
@@ -130,8 +137,22 @@ public sealed class AthenaAgent(
 
         return new AssistantResponse(answer, invocations, usage, timer.Elapsed - retryDelay, retryDelay, modelCalls)
         {
-            ChangeId = changeId
+            ChangeId = changeId,
+            ProposalId = proposalId
         };
+    }
+
+    /// <summary>Answers a proposal without typing, e.g. from a button.</summary>
+    /// <returns>Null when that proposal is no longer waiting.</returns>
+    public async Task<AssistantResponse?> AnswerProposalAsync(string proposalId, bool confirmed, CancellationToken ct = default)
+    {
+        if (session.PendingId != proposalId)
+            return null;
+
+        var request = new UserRequest(confirmed ? "так" : "ні", clock.GetLocalNow());
+        var pending = session.Pending;
+        session.Propose([]);
+        return await ResolvePendingAsync(request, pending, confirmed, Stopwatch.StartNew(), ct);
     }
 
     /// <summary>Undoes the changes of one answer and tells the model about it.</summary>
@@ -221,5 +242,5 @@ public sealed class AthenaAgent(
         new(router.FindModuleId(toolName) ?? "?", toolName, arguments.ToJsonString(LogJson), result.Success, result.Content);
 
     private static string ConfirmationPrompt(IEnumerable<PendingAction> proposals) =>
-        $"Потрібне ваше підтвердження:\n{string.Join('\n', proposals.Select(p => $"• {p.Description}"))}\nПідтвердити? (так / ні)";
+        $"Потрібне ваше підтвердження:\n{string.Join('\n', proposals.Select(p => $"• {p.Description}"))}\nПідтвердити?";
 }

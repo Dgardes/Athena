@@ -22,6 +22,10 @@
                                 <Label Text="{Binding Text}" TextColor="#1F1F1F" LineBreakMode="WordWrap" />
                                 <Label Text="{Binding Details}" IsVisible="{Binding HasDetails}"
                                        FontSize="11" TextColor="#666666" />
+                                <HorizontalStackLayout Spacing="8" IsVisible="{Binding CanConfirm}">
+                                    <Button Text="Так" FontSize="12" Padding="14,4" Clicked="OnYesClicked" />
+                                    <Button Text="Ні" FontSize="12" Padding="14,4" Clicked="OnNoClicked" />
+                                </HorizontalStackLayout>
                                 <Button Text="Скасувати" IsVisible="{Binding CanUndo}"
                                         HorizontalOptions="Start" FontSize="12" Padding="10,4"
                                         Clicked="OnUndoClicked" />
