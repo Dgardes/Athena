@@ -20,7 +20,19 @@ namespace Athena_UI
         {
             base.OnAppearing();
             await _data.EnsureReadyAsync();
-            People.ItemsSource = (await _people.GetAllAsync()).OrderBy(p => p.Name).Select(ToCard).ToList();
+            var cards = (await _people.GetAllAsync()).OrderBy(p => p.Name).Select(ToCard).ToList();
+
+            var profile = await _people.GetProfileAsync();
+            if (profile.Name.Length > 0 || profile.Routine.Count > 0 || profile.Preferences.Count > 0)
+                cards.Insert(0, ToProfileCard(profile));
+            People.ItemsSource = cards;
+        }
+
+        private static PersonCard ToProfileCard(Person profile)
+        {
+            var details = profile.Routine.Select(r => $"Розклад: {r}").Concat(profile.Preferences);
+            var name = profile.Name.Length > 0 ? $"Я — {profile.Name}" : "Я";
+            return new PersonCard(name, "ваш профіль", string.Join(Environment.NewLine, details));
         }
 
         private static PersonCard ToCard(Person person)

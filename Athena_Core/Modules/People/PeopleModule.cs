@@ -48,7 +48,12 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
             "Запам'ятати новий факт або вподобання про вже відому людину.",
             ("name", Text("Ім'я людини"), true),
             ("fact", Text("Факт або вподобання"), true))
-            with { Label = "запис факту про людину" }
+            with { Label = "запис факту про людину" },
+        Tool("save_user_fact",
+            "Запам'ятати факт про самого користувача (не про інших людей) у його профілі.",
+            ("kind", Text("name — як звати користувача; routine — звичний розклад чи звичка; preference — вподобання"), true),
+            ("text", Text("Ім'я або факт, коротко"), true))
+            with { Label = "запис у ваш профіль" }
     ];
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
@@ -58,15 +63,23 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
             "list_people" => ListPeopleAsync(ct),
             "save_person" => SavePersonAsync(parameters, ct),
             "add_person_fact" => AddFactAsync(parameters, ct),
+            "save_user_fact" => SaveUserFactAsync(parameters, ct),
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
         };
 
     public ActionKind? GetActionKind(string toolName) =>
-        toolName is "save_person" or "add_person_fact" ? ActionKind.SavePerson : null;
+        toolName is "save_person" or "add_person_fact" or "save_user_fact" ? ActionKind.SavePerson : null;
 
     public async Task<ModuleResult> DescribeAsync(
         string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default)
     {
+        if (toolName == "save_user_fact")
+        {
+            var (kind, text) = UserFact(parameters);
+            var label = kind switch { "name" => "ваше ім'я", "routine" => "ваш розклад", _ => "ваше вподобання" };
+            return ModuleResult.Ok($"{label}: {text}");
+        }
+
         var name = parameters.RequiredString("name");
         if (toolName == "add_person_fact")
         {
@@ -98,7 +111,48 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
     }
 
     public Task<IReadOnlyList<Person>> GetAllAsync(CancellationToken ct = default) =>
-        storage.QueryAsync<Person>(PeoplePrefix, ct: ct);
+        storage.QueryAsync<Person>(PeoplePrefix, p => p.Id != Relation.User, ct);
+
+    public async Task<Person> GetProfileAsync(CancellationToken ct = default) =>
+        await storage.GetAsync<Person>(PeoplePrefix + Relation.User, ct) ?? new Person(Relation.User, "");
+
+    private static List<string> DescribeProfile(Person profile)
+    {
+        var lines = new List<string>();
+        if (profile.Name.Length > 0)
+            lines.Add($"ім'я: {profile.Name}");
+        lines.AddRange(profile.Routine.Select(r => $"розклад: {r}"));
+        lines.AddRange(profile.Preferences.Select(p => $"вподобання: {p}"));
+        return lines;
+    }
+
+    private static (string Kind, string Text) UserFact(JsonObject args)
+    {
+        var kind = args.RequiredString("kind").ToLowerInvariant();
+        return kind is "name" or "routine" or "preference"
+            ? (kind, args.RequiredString("text"))
+            : throw new ArgumentException($"Невідомий вид факту: {kind}. Можливі: name, routine, preference.");
+    }
+
+    private async Task<ModuleResult> SaveUserFactAsync(JsonObject args, CancellationToken ct)
+    {
+        var (kind, text) = UserFact(args);
+        var profile = await GetProfileAsync(ct);
+        if (kind == "name")
+        {
+            profile = profile with { Name = text };
+        }
+        else
+        {
+            var list = kind == "routine" ? profile.Routine : profile.Preferences;
+            if (list.Contains(text, StringComparer.OrdinalIgnoreCase))
+                return ModuleResult.Ok("Це вже є в профілі.");
+            list.Add(text);
+        }
+
+        await SaveAsync(profile, ct);
+        return Result(profile);
+    }
 
     public Task SaveAsync(Person person, CancellationToken ct = default) =>
         storage.SetAsync(PeoplePrefix + person.Id, person, ct);
@@ -142,7 +196,11 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
                 .ToList(),
             events.Take(MaxUpcomingEvents)
                 .Select(e => $"{e.Start.ToString("yyyy-MM-dd ddd HH:mm", Culture)}–{e.End:HH:mm} {e.Title}")
-                .ToList());
+                .ToList())
+        {
+            // The user is relevant to every request, so the profile is not searched but always given.
+            Profile = DescribeProfile(await GetProfileAsync(ct))
+        };
     }
 
     public async Task StoreEpisodeAsync(Episode episode, CancellationToken ct = default)

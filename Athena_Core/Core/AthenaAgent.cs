@@ -55,7 +55,6 @@ public sealed class AthenaAgent(
             systemPrompt += $"\nВ цій розмові:\n{string.Join('\n', session.Notes.Select(n => $"- {n}"))}\n";
 
         var recording = changes.Begin();
-        var allProposed = true;
         try
         {
             while (answer is null && modelCalls < MaxModelCalls)
@@ -84,7 +83,6 @@ public sealed class AthenaAgent(
                         continue;
                     }
 
-                    allProposed = false;
                     var result = await PerformAsync(call.Name, call.Arguments, performed, ct);
                     var toolResult = new ToolResult(call.Id, call.Name, result.Success, result.Content);
                     results.Add(result.Success ? toolResult : Failed(toolResult));
@@ -115,9 +113,9 @@ public sealed class AthenaAgent(
             session.Add(new ChatMessage(ChatRole.Assistant, answer));
         }
 
-        // When nothing but proposals happened, the model has nothing to report, and it tends
-        // to claim the change is already made. Only the program's own text is shown then.
-        if (proposals.Count > 0 && allProposed)
+        // While nothing has changed yet, the model's account of a proposal is unreliable (it has
+        // claimed both success and failure), so only the program's own text is shown.
+        if (proposals.Count > 0 && performed.Count == 0)
             answer = "";
 
         // Whatever the model wrote, the program itself says what did not work.
@@ -193,7 +191,7 @@ public sealed class AthenaAgent(
             proposals.Add(new PendingAction(call.Name, call.Arguments, description.Content));
 
         return new ToolResult(call.Id, call.Name, true,
-            $"Ще не виконано: {description.Content}. Користувачу покажуть це й попросять підтвердити. " +
+            $"Ще не виконано: {description.Content}. Це не помилка: користувачу покажуть це й попросять підтвердити. " +
             "Не викликай інструмент повторно і не стверджуй, що це зроблено.");
     }
 

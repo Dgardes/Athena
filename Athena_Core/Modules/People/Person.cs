@@ -18,11 +18,18 @@ public sealed record Person(
 {
     public List<string> Preferences { get; init; } = [];
 
+    /// <summary>Regular habits and schedule; used for the user's own profile.</summary>
+    public List<string> Routine { get; init; } = [];
+
     public List<Relation> Relations { get; init; } = [];
 }
 
 /// <summary>Read access to the People Graph for clients (lists in the UI).</summary>
 public interface IPeopleDirectory
 {
+    /// <summary>Everyone except the user.</summary>
     Task<IReadOnlyList<Person>> GetAllAsync(CancellationToken ct = default);
+
+    /// <summary>The user's own profile (id <see cref="Relation.User"/>); empty until something is learned.</summary>
+    Task<Person> GetProfileAsync(CancellationToken ct = default);
 }

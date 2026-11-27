@@ -114,6 +114,20 @@ public class ConfirmationTests
     }
 
     [Fact]
+    public async Task ModelsTextIsHiddenAlsoWhenItOnlyReadBeforeProposing()
+    {
+        await using var host = await TestHost.CreateAsync();
+        host.Llm.Call("get_events", """{"date_from":"2026-11-26"}""")
+            .Call("delete_event", """{"event_id":"seed08"}""")
+            .Reply("Не вдалося видалити подію.");
+
+        var proposal = await host.AskAsync("Видали футбол");
+
+        Assert.StartsWith("Потрібне ваше підтвердження:", proposal.Text);
+        Assert.DoesNotContain("Не вдалося", proposal.Text);
+    }
+
+    [Fact]
     public async Task ButtonAnswersOnlyTheProposalItBelongsTo()
     {
         await using var host = await CreateAskingAsync();

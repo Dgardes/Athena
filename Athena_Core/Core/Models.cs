@@ -64,7 +64,10 @@ public sealed record MemorySnapshot(
 {
     public static MemorySnapshot Empty { get; } = new([], [], []);
 
-    public bool IsEmpty => People.Count == 0 && Episodes.Count == 0 && UpcomingEvents.Count == 0;
+    /// <summary>What is known about the user.</summary>
+    public IReadOnlyList<string> Profile { get; init; } = [];
+
+    public bool IsEmpty => Profile.Count == 0 && People.Count == 0 && Episodes.Count == 0 && UpcomingEvents.Count == 0;
 }
 
 public sealed record Episode(DateTimeOffset Timestamp, string UserText, string AssistantText);
