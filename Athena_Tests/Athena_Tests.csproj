@@ -17,6 +17,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- View logic without MAUI types is compiled into the tests directly: a MAUI app cannot be referenced here. -->
+  <ItemGroup>
+    <Compile Include="..\Athena_UI\Athena_UI\Logic\*.cs" LinkBase="UiLogic" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Athena_Core\Athena_Core.csproj" />
     <ProjectReference Include="..\Athena_Experiment\Athena_Experiment.csproj" />

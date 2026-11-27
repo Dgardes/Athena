@@ -8,11 +8,26 @@
         {
             InitializeComponent();
             _services = services;
+            // Colours must exist before the first view is built.
+            services.GetRequiredService<ThemeService>().Apply();
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
         {
-            return new Window(new AppShell(_services)) { Title = "Athena", Width = 900, Height = 700 };
+            var page = _services.GetRequiredService<MainPage>();
+            var window = new Window(new AppShell(page))
+            {
+                Title = "Athena",
+                TitleBar = page.TitleBar,
+                Width = 1280,
+                Height = 800,
+                MinimumWidth = 1024,
+                MinimumHeight = 640
+            };
+#if WINDOWS
+            window.HandlerChanged += (_, _) => WinUI.MouseNavigation.Attach(window, page);
+#endif
+            return window;
         }
     }
 }

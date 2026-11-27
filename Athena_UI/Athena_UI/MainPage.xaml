@@ -1,49 +1,6 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- The frame of the window: tabs, the shown screen and dialogs above it. Built in code. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:local="clr-namespace:Athena_UI"
              x:Class="Athena_UI.MainPage"
-             Title="Чат">
-
-    <Grid RowDefinitions="Auto,*,Auto,Auto" Padding="16" RowSpacing="8">
-        <Label x:Name="StatusLabel" FontSize="12" Opacity="0.7" />
-
-        <CollectionView x:Name="Messages" Grid.Row="1" ItemsUpdatingScrollMode="KeepLastItemInView">
-            <CollectionView.ItemTemplate>
-                <DataTemplate x:DataType="local:ChatLine">
-                    <Grid Padding="0,4">
-                        <Border BackgroundColor="{Binding Background}"
-                                HorizontalOptions="{Binding Alignment}"
-                                MaximumWidthRequest="620"
-                                Padding="12,8"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 12">
-                            <VerticalStackLayout Spacing="4">
-                                <Label Text="{Binding Text}" TextColor="#1F1F1F" LineBreakMode="WordWrap" />
-                                <Label Text="{Binding Details}" IsVisible="{Binding HasDetails}"
-                                       FontSize="11" TextColor="#666666" />
-                                <HorizontalStackLayout Spacing="8" IsVisible="{Binding CanConfirm}">
-                                    <Button Text="Так" FontSize="12" Padding="14,4" Clicked="OnYesClicked" />
-                                    <Button Text="Ні" FontSize="12" Padding="14,4" Clicked="OnNoClicked" />
-                                </HorizontalStackLayout>
-                                <Button Text="Скасувати" IsVisible="{Binding CanUndo}"
-                                        HorizontalOptions="Start" FontSize="12" Padding="10,4"
-                                        Clicked="OnUndoClicked" />
-                            </VerticalStackLayout>
-                        </Border>
-                    </Grid>
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
-        </CollectionView>
-
-        <ActivityIndicator x:Name="Busy" Grid.Row="2" HeightRequest="24" IsVisible="False" />
-
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-            <Entry x:Name="Input" Placeholder="Наприклад: признач зустріч із Вадимом цього тижня"
-                   Completed="OnSendClicked" />
-            <Button x:Name="SendButton" Grid.Column="1" Text="Надіслати" Clicked="OnSendClicked" />
-            <Button Grid.Column="2" Text="Нова розмова" Clicked="OnResetClicked" />
-        </Grid>
-    </Grid>
-
-</ContentPage>
+             Title="Athena" />

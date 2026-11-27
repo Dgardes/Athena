@@ -2,22 +2,11 @@
 {
     public partial class AppShell : Shell
     {
-        public AppShell(IServiceProvider services)
+        /// <summary>Navigation between tabs is drawn by the page itself.</summary>
+        public AppShell(MainPage page)
         {
             InitializeComponent();
-
-            var tabs = new TabBar();
-            tabs.Items.Add(Tab<MainPage>("Чат", "chat"));
-            tabs.Items.Add(Tab<PeoplePage>("Люди", "people"));
-            tabs.Items.Add(Tab<CalendarPage>("Календар", "calendar"));
-            Items.Add(tabs);
-
-            ShellContent Tab<TPage>(string title, string route) where TPage : Page => new()
-            {
-                Title = title,
-                Route = route,
-                ContentTemplate = new DataTemplate(() => services.GetRequiredService<TPage>())
-            };
+            Items.Add(new ShellContent { Route = "main", Content = page });
         }
     }
 }

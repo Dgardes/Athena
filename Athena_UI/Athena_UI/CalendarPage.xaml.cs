@@ -3,9 +3,7 @@ using Athena_Core.Core;
 
 namespace Athena_UI
 {
-    public sealed record EventRow(string Day, string Time, string Title, string Participants);
-
-    public partial class CalendarPage : ContentPage
+    public partial class CalendarPage : ContentView, IScreen
     {
         private const int DaysShown = 14;
 
@@ -13,30 +11,22 @@ namespace Athena_UI
 
         private readonly ICalendarProvider _calendar;
         private readonly TimeProvider _clock;
-        private readonly AppData _data;
 
-        public CalendarPage(ICalendarProvider calendar, TimeProvider clock, AppData data)
+        public CalendarPage(ICalendarProvider calendar, TimeProvider clock)
         {
             InitializeComponent();
             _calendar = calendar;
             _clock = clock;
-            _data = data;
         }
 
-        protected override async void OnAppearing()
+        public async Task RefreshAsync()
         {
-            base.OnAppearing();
-            await _data.EnsureReadyAsync();
-
             var today = _clock.GetLocalNow().DateTime.Date;
             var events = await _calendar.GetAsync(today, today.AddDays(DaysShown));
-            Events.ItemsSource = events
-                .Select(e => new EventRow(
-                    e.Start.ToString("dddd, d MMMM", Culture),
-                    $"{e.Start:HH:mm}–{e.End:HH:mm}",
-                    e.Title,
-                    string.Join(", ", e.Participants)))
-                .ToList();
+            var list = Ui.Column(Ui.Space);
+            foreach (var e in events)
+                list.Add(Ui.Text($"{e.Start.ToString("ddd, d MMMM HH:mm", Culture)}–{e.End:HH:mm}  {e.Title}"));
+            Content = Ui.Panel(new ScrollView { Content = list });
         }
     }
 }

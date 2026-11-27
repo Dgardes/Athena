@@ -43,9 +43,15 @@ namespace Athena_UI
             services.AddAthena(AthenaSetup.DefaultDatabasePath, withMemory: true);
             services.AddSingleton<AppData>();
 
-            services.AddSingleton<MainPage>();
-            services.AddSingleton<PeoplePage>();
+            services.AddSingleton<ThemeService>();
+            services.AddSingleton<Navigator>();
+            services.AddSingleton<Dialogs>();
+
+            services.AddSingleton<Views.ChatView>();
             services.AddSingleton<CalendarPage>();
+            services.AddSingleton<PeoplePage>();
+            services.AddSingleton<Views.SettingsView>();
+            services.AddSingleton<MainPage>();
         }
     }
 }
