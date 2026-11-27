@@ -55,6 +55,8 @@ try
 
     await using var provider = services.BuildServiceProvider();
     await provider.GetRequiredService<SeedData>().EnsureSeededAsync();
+    // The same setting as in the app, which shares the database.
+    await provider.GetRequiredService<MemorySwitch>().LoadAsync();
 
     var agent = provider.GetRequiredService<AthenaAgent>();
     var session = provider.GetRequiredService<SessionManager>();

@@ -57,6 +57,7 @@ public static class AthenaSetup
         services.AddSingleton<IReminderMonitor>(sp => sp.GetRequiredService<AlarmModule>());
 
         // The directory stays available to clients in both configurations.
+        services.AddSingleton<IUserContext, UserContextStore>();
         services.AddSingleton<PeopleModule>();
         services.AddSingleton<IPeopleDirectory>(sp => sp.GetRequiredService<PeopleModule>());
         services.AddSingleton<IPeopleEditor>(sp => sp.GetRequiredService<PeopleModule>());
@@ -64,6 +65,7 @@ public static class AthenaSetup
         if (withMemory)
         {
             services.AddSingleton<IModule>(sp => sp.GetRequiredService<PeopleModule>());
+            services.AddSingleton<IPromptSection>(sp => sp.GetRequiredService<PeopleModule>());
             services.AddSingleton<IMemoryService>(sp => sp.GetRequiredService<PeopleModule>());
         }
         else

@@ -20,7 +20,7 @@ public sealed class SeedData(IStorageProvider storage, ICalendarProvider calenda
         var monday = now.Date.AddDays(-(((int)now.DayOfWeek + 6) % 7));
 
         // The marker doubles as protection against seeding the same database twice.
-        var people = new PeopleModule(storage, calendar, clock);
+        var people = new PeopleModule(storage, calendar, clock, new UserContextStore(storage, clock));
         foreach (var person in People())
             await people.SaveAsync(person, ct);
 

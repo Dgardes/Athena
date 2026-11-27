@@ -30,14 +30,22 @@ namespace Athena_UI
             services.AddSingleton<UiNotificationService>();
             services.AddSingleton<INotificationService>(sp => sp.GetRequiredService<UiNotificationService>());
 
+            var model = new Views.ModelInfo("не налаштовано", "не налаштовано", "GEMINI_API_KEY", false);
             try
             {
-                services.AddAthenaLlm(AthenaConfig.Load());
+                var config = AthenaConfig.Load();
+                var active = config.ActiveModel;
+                // Only whether the variable is set; its value stays inside the provider.
+                model = new Views.ModelInfo(config.Provider, active.Model, active.ApiKeyVariable,
+                    !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(active.ApiKeyVariable)));
+                services.AddAthenaLlm(config);
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException)
             {
                 services.AddSingleton<ILLMProvider>(new UnavailableProvider(ex.Message));
             }
+
+            services.AddSingleton(model);
 
             // The same database as the console client.
             services.AddAthena(AthenaSetup.DefaultDatabasePath, withMemory: true);

@@ -10,9 +10,12 @@ public sealed class Router
 {
     private readonly Dictionary<string, IModule> _modules;
     private readonly Dictionary<string, IModule> _toolOwners = new();
+    private readonly List<ToolDefinition> _tools;
+    private readonly MemorySwitch _memory;
 
-    public Router(IEnumerable<IModule> modules)
+    public Router(IEnumerable<IModule> modules, MemorySwitch memory)
     {
+        _memory = memory;
         _modules = modules.ToDictionary(m => m.Id);
         var tools = new List<ToolDefinition>();
         foreach (var module in _modules.Values)
@@ -24,17 +27,21 @@ public sealed class Router
             }
         }
 
-        Tools = tools;
+        _tools = tools;
     }
 
-    public IReadOnlyList<ToolDefinition> Tools { get; }
+    /// <summary>The tools offered to the model now.</summary>
+    public IReadOnlyList<ToolDefinition> Tools =>
+        _memory.Enabled ? _tools : _tools.Where(t => IsAvailable(_toolOwners[t.Name])).ToList();
 
     public string? FindModuleId(string toolName) => _toolOwners.GetValueOrDefault(toolName)?.Id;
 
-    public string LabelOf(string toolName) => Tools.FirstOrDefault(t => t.Name == toolName)?.Label ?? toolName;
+    public string LabelOf(string toolName) => _tools.FirstOrDefault(t => t.Name == toolName)?.Label ?? toolName;
+
+    private bool IsAvailable(IModule module) => _memory.Enabled || module is not IMemoryModule;
 
     public Task<ModuleResult> DispatchAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
-        _toolOwners.TryGetValue(toolName, out var module)
+        _toolOwners.TryGetValue(toolName, out var module) && IsAvailable(module)
             ? ExecuteSafelyAsync(module, toolName, parameters, ctx, ct)
             : Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"));
 
@@ -56,7 +63,7 @@ public sealed class Router
     }
 
     public Task<ModuleResult> CallAsync(string moduleId, string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
-        _modules.TryGetValue(moduleId, out var module)
+        _modules.TryGetValue(moduleId, out var module) && IsAvailable(module)
             ? ExecuteSafelyAsync(module, toolName, parameters, ctx, ct)
             : Task.FromResult(ModuleResult.Fail($"Модуль недоступний: {moduleId}"));
 

@@ -65,6 +65,9 @@ public interface IChangingModule : IModule
         string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default);
 }
 
+/// <summary>A module that belongs to long-term memory and is left out when memory is switched off.</summary>
+public interface IMemoryModule : IModule;
+
 public interface IModuleContext
 {
     IMemoryService Memory { get; }

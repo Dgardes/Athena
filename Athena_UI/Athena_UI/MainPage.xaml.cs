@@ -17,6 +17,7 @@ namespace Athena_UI
         private readonly Dialogs _dialogs;
         private readonly AppData _data;
         private readonly ThemeService _theme;
+        private readonly MemorySwitch _memory;
         private readonly IReminderMonitor _reminders;
         private readonly Dictionary<Tab, View> _screens;
         private readonly Dictionary<Tab, Button> _tabButtons = [];
@@ -30,6 +31,7 @@ namespace Athena_UI
             Dialogs dialogs,
             AppData data,
             ThemeService theme,
+            MemorySwitch memory,
             IReminderMonitor reminders,
             UiNotificationService notifications,
             ChatView chat,
@@ -42,6 +44,7 @@ namespace Athena_UI
             _dialogs = dialogs;
             _data = data;
             _theme = theme;
+            _memory = memory;
             _reminders = reminders;
             _screens = new() { [Tab.Chat] = chat, [Tab.Calendar] = calendar, [Tab.People] = people, [Tab.Settings] = settings };
             this.Themed(BackgroundColorProperty, Colour.Background);
@@ -95,6 +98,7 @@ namespace Athena_UI
             _started = true;
             await _data.EnsureReadyAsync();
             await _theme.LoadAsync();
+            await _memory.LoadAsync();
             ShowCurrent();
 
             var timer = Dispatcher.CreateTimer();

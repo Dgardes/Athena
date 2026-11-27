@@ -6,8 +6,9 @@ using static Athena_Core.Modules.ToolSupport;
 namespace Athena_Core.Modules.People;
 
 /// <summary>People Graph: long-term memory about people and past interactions.</summary>
-public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock)
-    : IChangingModule, IMemoryService, IPeopleDirectory, IPeopleEditor
+public sealed class PeopleModule(
+    IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock, IUserContext userContext)
+    : IChangingModule, IMemoryModule, IMemoryService, IPeopleDirectory, IPeopleEditor, IPromptSection
 {
     private const string PeoplePrefix = "people/";
     private const string EpisodePrefix = "episodes/";
@@ -51,10 +52,19 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
             with { Label = "запис факту про людину" },
         Tool("save_user_fact",
             "Запам'ятати факт про самого користувача (не про інших людей) у його профілі.",
-            ("kind", Text("name — як звати користувача; routine — звичний розклад чи звичка; preference — вподобання"), true),
+            ("kind", Text("name — як звати користувача; work — робота; hobby — хобі; schedule — звичний розклад " +
+                "чи звичка; preference — вподобання; other — інше"), true),
             ("text", Text("Ім'я або факт, коротко"), true))
-            with { Label = "запис у ваш профіль" }
+            with { Label = "запис у ваш профіль" },
+        Tool("get_user_context",
+            "Усі факти, відомі про самого користувача. Потрібен, коли стислого профілю в системному повідомленні замало.")
+            with { Label = "читання вашого профілю" }
     ];
+
+    public async Task<string?> BuildAsync(string query, CancellationToken ct = default) =>
+        await userContext.IsCollectingAsync(ct)
+            ? null
+            : "Збирання контексту користувача вимкнено: не викликай save_user_fact.";
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
         toolName switch
@@ -64,6 +74,7 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
             "save_person" => SavePersonAsync(parameters, ct),
             "add_person_fact" => AddFactAsync(parameters, ct),
             "save_user_fact" => SaveUserFactAsync(parameters, ct),
+            "get_user_context" => GetUserContextAsync(ct),
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
         };
 
@@ -75,9 +86,10 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
     {
         if (toolName == "save_user_fact")
         {
-            var (kind, text) = UserFact(parameters);
-            var label = kind switch { "name" => "ваше ім'я", "routine" => "ваш розклад", _ => "ваше вподобання" };
-            return ModuleResult.Ok($"{label}: {text}");
+            var (module, text) = UserFactArguments(parameters);
+            if (!await userContext.IsCollectingAsync(ct))
+                return ModuleResult.Fail(CollectionOff);
+            return ModuleResult.Ok(module is null ? $"ваше ім'я: {text}" : $"ваш профіль, «{module}»: {text}");
         }
 
         var name = parameters.RequiredString("name");
@@ -113,45 +125,68 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
     public Task<IReadOnlyList<Person>> GetAllAsync(CancellationToken ct = default) =>
         storage.QueryAsync<Person>(PeoplePrefix, p => p.Id != Relation.User, ct);
 
-    public async Task<Person> GetProfileAsync(CancellationToken ct = default) =>
-        await storage.GetAsync<Person>(PeoplePrefix + Relation.User, ct) ?? new Person(Relation.User, "");
+    private const string CollectionOff = "Збирання контексту користувача вимкнено в налаштуваннях.";
 
-    private static List<string> DescribeProfile(Person profile)
+    /// <summary>Only the summaries of the modules the request needs, to spend fewer tokens.</summary>
+    private static List<string> DescribeUser(UserContext context, string query)
     {
         var lines = new List<string>();
-        if (profile.Name.Length > 0)
-            lines.Add($"ім'я: {profile.Name}");
-        lines.AddRange(profile.Routine.Select(r => $"розклад: {r}"));
-        lines.AddRange(profile.Preferences.Select(p => $"вподобання: {p}"));
+        if (context.Name.Length > 0)
+            lines.Add($"ім'я: {context.Name}");
+
+        var relevant = ContextModules.Relevant(query, context);
+        lines.AddRange(relevant
+            .Where(context.Summaries.ContainsKey)
+            .Select(module => $"{module}: {context.Summaries[module]}"));
+
+        var omitted = context.Summaries.Keys.Where(m => !relevant.Contains(m)).ToList();
+        if (omitted.Count > 0)
+            lines.Add($"є ще відомості ({string.Join(", ", omitted)}) — інструмент get_user_context");
         return lines;
     }
 
-    private static (string Kind, string Text) UserFact(JsonObject args)
+    /// <summary>A null module means the user's name.</summary>
+    private static (string? Module, string Text) UserFactArguments(JsonObject args)
     {
         var kind = args.RequiredString("kind").ToLowerInvariant();
-        return kind is "name" or "routine" or "preference"
-            ? (kind, args.RequiredString("text"))
-            : throw new ArgumentException($"Невідомий вид факту: {kind}. Можливі: name, routine, preference.");
+        var module = kind switch
+        {
+            "name" => null,
+            "work" => ContextModules.Work,
+            "hobby" => ContextModules.Hobby,
+            "schedule" or "routine" => ContextModules.Schedule,
+            "preference" => ContextModules.Preferences,
+            "other" => ContextModules.Other,
+            _ => throw new ArgumentException(
+                $"Невідомий вид факту: {kind}. Можливі: name, work, hobby, schedule, preference, other.")
+        };
+        return (module, args.RequiredString("text"));
     }
 
     private async Task<ModuleResult> SaveUserFactAsync(JsonObject args, CancellationToken ct)
     {
-        var (kind, text) = UserFact(args);
-        var profile = await GetProfileAsync(ct);
-        if (kind == "name")
-        {
-            profile = profile with { Name = text };
-        }
-        else
-        {
-            var list = kind == "routine" ? profile.Routine : profile.Preferences;
-            if (list.Contains(text, StringComparer.OrdinalIgnoreCase))
-                return ModuleResult.Ok("Це вже є в профілі.");
-            list.Add(text);
-        }
+        var (module, text) = UserFactArguments(args);
+        if (!await userContext.IsCollectingAsync(ct))
+            return ModuleResult.Fail(CollectionOff);
 
-        await SaveAsync(profile, ct);
-        return Result(profile);
+        if (module is null)
+            await userContext.SetNameAsync(text, ct);
+        else if (!await userContext.AddAsync(module, text, ct))
+            return ModuleResult.Ok("Це вже є в профілі.");
+
+        return ModuleResult.Ok($"Записано в профіль: {text}");
+    }
+
+    private async Task<ModuleResult> GetUserContextAsync(CancellationToken ct)
+    {
+        var context = await userContext.GetAsync(ct);
+        return context.IsEmpty
+            ? ModuleResult.Ok("Про користувача ще нічого не відомо.")
+            : Result(new
+            {
+                name = context.Name,
+                facts = context.Facts.Select(f => new { module = f.Module, text = f.Text })
+            });
     }
 
     public Task SaveAsync(Person person, CancellationToken ct = default) =>
@@ -221,8 +256,8 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
                 .Select(e => $"{e.Start.ToString("yyyy-MM-dd ddd HH:mm", Culture)}–{e.End:HH:mm} {e.Title}")
                 .ToList())
         {
-            // The user is relevant to every request, so the profile is not searched but always given.
-            Profile = DescribeProfile(await GetProfileAsync(ct))
+            // The user is relevant to every request; which parts of the context are, depends on it.
+            Profile = DescribeUser(await userContext.GetAsync(ct), query)
         };
     }
 

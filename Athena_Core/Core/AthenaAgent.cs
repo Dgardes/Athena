@@ -17,6 +17,7 @@ public sealed class AthenaAgent(
     MemoryInjector injector,
     IAutonomySettings autonomy,
     ChangeLog changes,
+    MemorySwitch memorySwitch,
     LLMSettings settings,
     TimeProvider clock)
 {
@@ -125,7 +126,7 @@ public sealed class AthenaAgent(
         var proposalId = session.Propose(proposals);
         if (proposals.Count > 0)
             answer = $"{answer}\n\n{ConfirmationPrompt(proposals)}".Trim();
-        else
+        else if (memorySwitch.Enabled)
             // A turn with an unconfirmed fact must not reach memory through the episode log either.
             await memory.StoreEpisodeAsync(new Episode(clock.GetLocalNow(), request.Text, answer), ct);
 
