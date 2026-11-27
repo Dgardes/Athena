@@ -27,6 +27,19 @@ public class ToolBugTests
     }
 
     [Fact]
+    public async Task ListPeopleGivesTheCountAndNames()
+    {
+        await using var host = await TestHost.CreateAsync();
+
+        var result = await host.ExecuteAsync(ModuleIds.People, "list_people", "{}");
+
+        Assert.True(result.Success);
+        Assert.Contains("\"count\":7", result.Content);
+        Assert.Contains("Вадим Коваленко", result.Content);
+        Assert.Contains("Олена Мельник", result.Content);
+    }
+
+    [Fact]
     public async Task EventInProgressCanBeExtended()
     {
         await using var host = await TestHost.CreateAsync(now: Midday);

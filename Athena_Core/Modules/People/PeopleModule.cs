@@ -30,6 +30,9 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
             "Знайти людину в People Graph за ім'ям, прізвиськом, типом зв'язку або вподобанням.",
             ("query", Text("Ім'я, прізвисько, тип зв'язку (замовник, колега, друг) або ключове слово"), true))
             with { Label = "пошук людини" },
+        Tool("list_people",
+            "Усі люди в базі: їх кількість, імена та зв'язки. Для запитань про всю базу (скільки людей, хто там є).")
+            with { Label = "читання списку людей" },
         Tool("save_person",
             "Додати нову людину або оновити дані наявної.",
             ("name", Text("Ім'я та прізвище"), true),
@@ -52,6 +55,7 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
         toolName switch
         {
             "find_person" => FindPersonAsync(parameters, ct),
+            "list_people" => ListPeopleAsync(ct),
             "save_person" => SavePersonAsync(parameters, ct),
             "add_person_fact" => AddFactAsync(parameters, ct),
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
@@ -189,7 +193,18 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
         {
             found,
             totalPeople = total,
-            note = $"За запитом «{query}» нікого не знайдено. Усього людей у базі: {total}."
+            note = $"За запитом «{query}» нікого не знайдено. Усього людей у базі: {total}; повний перелік дає list_people."
+        });
+    }
+
+    private async Task<ModuleResult> ListPeopleAsync(CancellationToken ct)
+    {
+        var people = await GetAllAsync(ct);
+        return Result(new
+        {
+            count = people.Count,
+            people = people.OrderBy(p => p.Name, StringComparer.Create(Culture, ignoreCase: true))
+                .Select(p => new { name = p.Name, nickname = p.Nickname, relations = p.Relations.Select(r => r.Type) })
         });
     }
 
