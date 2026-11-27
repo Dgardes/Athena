@@ -10,6 +10,9 @@ public sealed class LocalCalendarProvider(IStorageProvider storage) : ICalendarP
     public Task AddAsync(CalendarEvent calendarEvent, CancellationToken ct = default) =>
         storage.SetAsync(Prefix + calendarEvent.Id, calendarEvent, ct);
 
+    public Task UpdateAsync(CalendarEvent calendarEvent, CancellationToken ct = default) =>
+        storage.SetAsync(Prefix + calendarEvent.Id, calendarEvent, ct);
+
     public async Task<IReadOnlyList<CalendarEvent>> GetAsync(DateTime from, DateTime to, CancellationToken ct = default)
     {
         var events = await storage.QueryAsync<CalendarEvent>(Prefix, e => e.Start < to && e.End > from, ct);

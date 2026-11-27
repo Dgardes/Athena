@@ -27,8 +27,15 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             "Отримати події за період (включно).",
             ("date_from", Text("Перша дата, yyyy-MM-dd"), true),
             ("date_to", Text("Остання дата, yyyy-MM-dd; типово та сама, що date_from"), false)),
+        Tool("move_event",
+            "Перенести або подовжити наявну подію. Ідентифікатор береться з get_events. " +
+            "Для перенесення завжди використовуй цей інструмент, а не видалення й створення заново. " +
+            "Коли зсуваєш кілька подій уперед, починай з найпізнішої.",
+            ("event_id", Text("Ідентифікатор події"), true),
+            ("start", Text("Новий початок, yyyy-MM-ddTHH:mm; без нього початок не змінюється"), false),
+            ("end", Text("Новий кінець, yyyy-MM-ddTHH:mm; без нього тривалість не змінюється"), false)),
         Tool("delete_event",
-            "Видалити подію разом з її нагадуваннями. Ідентифікатор береться з get_events.",
+            "Видалити подію разом з її нагадуваннями (не для перенесення). Ідентифікатор береться з get_events.",
             ("event_id", Text("Ідентифікатор події"), true)),
         Tool("find_free_slot",
             "Знайти вільні вікна в календарі: найраніше вікно кожного дня періоду.",
@@ -44,6 +51,7 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         {
             "create_event" => CreateEventAsync(parameters, ctx, ct),
             "get_events" => GetEventsAsync(parameters, ct),
+            "move_event" => MoveEventAsync(parameters, ctx, ct),
             "delete_event" => DeleteEventAsync(parameters, ctx, ct),
             "find_free_slot" => FindFreeSlotAsync(parameters, ct),
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
@@ -64,10 +72,7 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         var end = start.AddMinutes(minutes);
         var conflicts = await calendar.GetAsync(start, end, ct);
         if (conflicts.Count > 0)
-        {
-            var list = string.Join("; ", conflicts.Select(e => $"{e.Title} ({Format(e.Start)}–{e.End:HH:mm})"));
-            return ModuleResult.Fail($"Час зайнятий: {list}.");
-        }
+            return Busy(conflicts);
 
         var participants = new List<string>();
         foreach (var name in args.StringList("participants"))
@@ -118,6 +123,76 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         var to = args.OptionalString("date_to") is null ? from : args.RequiredDateTime("date_to").Date;
         var events = await calendar.GetAsync(from, to.AddDays(1), ct);
         return Result(events);
+    }
+
+    /// <summary>All checks run before anything changes, so a refused move leaves the event as it was.</summary>
+    private async Task<ModuleResult> MoveEventAsync(JsonObject args, IModuleContext ctx, CancellationToken ct)
+    {
+        var (moved, original, error) = await PlanMoveAsync(args, ct);
+        if (error is not null)
+            return ModuleResult.Fail(error);
+
+        await calendar.UpdateAsync(moved!, ct);
+        await MoveRemindersAsync(moved!, moved!.Start - original!.Start, ctx, ct);
+        return Result(new { moved });
+    }
+
+    private async Task<(CalendarEvent? Moved, CalendarEvent? Original, string? Error)> PlanMoveAsync(
+        JsonObject args, CancellationToken ct)
+    {
+        var id = args.RequiredString("event_id");
+        var original = await FindEventAsync(id, ct);
+        if (original is null)
+            return (null, null, $"Подію {id} не знайдено.");
+
+        var start = args.OptionalString("start") is null ? original.Start : args.RequiredDateTime("start");
+        var end = args.OptionalString("end") is null ? start + (original.End - original.Start) : args.RequiredDateTime("end");
+        var now = clock.GetLocalNow().DateTime;
+
+        if (start == original.Start && end == original.End)
+            return (null, null, "Новий час не відрізняється від поточного.");
+        if (end <= start || end - start > TimeSpan.FromDays(1))
+            return (null, null, "Кінець має бути пізніше за початок, а тривалість — не більше доби.");
+        // An event that has already begun may keep its start, e.g. when it is extended.
+        if (start != original.Start && start < now)
+            return (null, null, $"Час {Format(start)} уже минув.");
+        if (end <= now)
+            return (null, null, $"Час {Format(end)} уже минув.");
+
+        var conflicts = (await calendar.GetAsync(start, end, ct)).Where(e => e.Id != id).ToList();
+        return conflicts.Count > 0
+            ? (null, null, BusyText(conflicts))
+            : (original with { Start = start, End = end }, original, null);
+    }
+
+    private async Task<CalendarEvent?> FindEventAsync(string id, CancellationToken ct) =>
+        (await calendar.GetAsync(DateTime.MinValue, DateTime.MaxValue, ct)).FirstOrDefault(e => e.Id == id);
+
+    private static string BusyText(IEnumerable<CalendarEvent> conflicts) =>
+        $"Час зайнятий: {string.Join("; ", conflicts.Select(e => $"{e.Title} ({Format(e.Start)}–{e.End:HH:mm})"))}.";
+
+    private static ModuleResult Busy(IEnumerable<CalendarEvent> conflicts) => ModuleResult.Fail(BusyText(conflicts));
+
+    /// <summary>Reminders of the event keep their distance to its start.</summary>
+    private async Task MoveRemindersAsync(CalendarEvent moved, TimeSpan shift, IModuleContext ctx, CancellationToken ct)
+    {
+        if (shift == TimeSpan.Zero)
+            return;
+
+        var listed = await ctx.CallModuleAsync(ModuleIds.Alarm, "list_reminders", new JsonObject(), ct);
+        if (!listed.Success || JsonNode.Parse(listed.Content) is not JsonArray reminders)
+            return;
+
+        var times = reminders
+            .Where(r => r?["EventId"]?.GetValue<string>() == moved.Id)
+            .Select(r => r!["At"]!.GetValue<DateTime>())
+            .ToList();
+        if (times.Count == 0)
+            return;
+
+        await ctx.CallModuleAsync(ModuleIds.Alarm, "delete_reminder", new JsonObject { ["event_id"] = moved.Id }, ct);
+        foreach (var at in times)
+            await AddReminderAsync(moved, (int)(moved.Start - (at + shift)).TotalMinutes, ctx, ct);
     }
 
     private async Task<ModuleResult> DeleteEventAsync(JsonObject args, IModuleContext ctx, CancellationToken ct)

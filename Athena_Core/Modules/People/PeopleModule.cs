@@ -175,10 +175,19 @@ public sealed class PeopleModule(IStorageProvider storage, ICalendarProvider cal
 
     private async Task<ModuleResult> FindPersonAsync(JsonObject args, CancellationToken ct)
     {
-        var found = await SearchAsync(args.RequiredString("query"), ct);
-        return found.Count == 0
-            ? ModuleResult.Fail("Нікого не знайдено.")
-            : Result(found);
+        var query = args.RequiredString("query");
+        var found = await SearchAsync(query, ct);
+        if (found.Count > 0)
+            return Result(found);
+
+        // An empty search is an answer, not an error, and says nothing about the size of the base.
+        var total = (await GetAllAsync(ct)).Count;
+        return Result(new
+        {
+            found,
+            totalPeople = total,
+            note = $"За запитом «{query}» нікого не знайдено. Усього людей у базі: {total}."
+        });
     }
 
     private async Task<ModuleResult> SavePersonAsync(JsonObject args, CancellationToken ct)

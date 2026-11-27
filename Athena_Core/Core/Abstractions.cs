@@ -84,6 +84,9 @@ public interface ICalendarProvider
     Task<IReadOnlyList<CalendarEvent>> GetAsync(DateTime from, DateTime to, CancellationToken ct = default);
 
     Task<bool> RemoveAsync(string eventId, CancellationToken ct = default);
+
+    /// <summary>Replaces the event with the same id.</summary>
+    Task UpdateAsync(CalendarEvent calendarEvent, CancellationToken ct = default);
 }
 
 /// <summary>Delivers notifications to the user; implemented by each client.</summary>
