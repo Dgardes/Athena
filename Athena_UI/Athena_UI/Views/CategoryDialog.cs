@@ -1,4 +1,5 @@
 using Athena_Core.Modules.Calendar;
+using Athena_Core.Modules.People;
 
 namespace Athena_UI.Views
 {
@@ -48,6 +49,30 @@ namespace Athena_UI.Views
                 save: () => save(nameInput.Text ?? "", (colourInput.Text ?? "").Trim()),
                 delete: delete,
                 deleteQuestion: deleteQuestion);
+        }
+    }
+
+    /// <summary>People categories, edited from the settings and from the person dialog.</summary>
+    public sealed class PersonCategoryEditor(Dialogs dialogs, IPersonCategoryStore categories)
+    {
+        public Task<bool> ShowAsync(PersonCategory? existing) => NameColourDialog.ShowAsync(
+            dialogs,
+            existing is null ? "Нова категорія людей" : "Категорія людей",
+            existing?.Name ?? "",
+            existing?.Color ?? NameColourDialog.Presets[0],
+            save: (name, colour) => categories.SaveAsync(new PersonCategory(existing?.Id ?? "", name, colour)),
+            delete: existing is null || existing.Id == PersonCategory.Others
+                ? null
+                : () => categories.DeleteAsync(existing.Id),
+            deleteQuestion: $"Люди з категорії «{existing?.Name}» знову групуватимуться за зв’язком із вами.");
+
+        /// <returns>The category just created, or null when the user cancelled.</returns>
+        public async Task<PersonCategory?> AddAsync()
+        {
+            var before = (await categories.GetAllAsync()).Select(c => c.Id).ToHashSet();
+            return await ShowAsync(null)
+                ? (await categories.GetAllAsync()).FirstOrDefault(c => !before.Contains(c.Id))
+                : null;
         }
     }
 

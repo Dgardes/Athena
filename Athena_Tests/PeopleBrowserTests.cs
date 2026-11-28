@@ -25,11 +25,11 @@ public class PeopleBrowserTests
         Assert.Equal(["Андрій Шевченко", "Олена Мельник"], all.Take(2).Select(m => m.Person.Name));
         Assert.NotNull(all[0].Today);
         Assert.Null(all[2].Today);
-        Assert.Equal(PeopleBrowser.Family, all.Single(m => m.Person.Id == "p-natalia").Category);
-        Assert.Equal(PeopleBrowser.Clients, all.Single(m => m.Person.Id == "p-vadym").Category);
-        Assert.Equal(PeopleBrowser.Family,
+        Assert.Equal("Родина", all.Single(m => m.Person.Id == "p-natalia").Category);
+        Assert.Equal("Замовники", all.Single(m => m.Person.Id == "p-vadym").Category);
+        Assert.Equal("Родина",
             PeopleBrowser.CategoryOf(new Person("x", "Х") { Relations = [new Relation(Relation.User, "дружина")] }));
-        Assert.Single(PeopleBrowser.Browse(people, events, TestHost.Now, category: PeopleBrowser.Clients));
+        Assert.Single(PeopleBrowser.Browse(people, events, TestHost.Now, category: "Замовники"));
     }
 
     [Fact]

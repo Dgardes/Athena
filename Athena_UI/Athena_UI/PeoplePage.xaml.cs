@@ -1,15 +1,16 @@
 using Athena_Core.Core;
 using Athena_Core.Modules.Calendar;
 using Athena_Core.Modules.People;
+using Athena_UI.Logic;
 using Athena_UI.Views;
-using Microsoft.Maui.Layouts;
 
 namespace Athena_UI
 {
     /// <summary>People as cards; search, category and order on the left, the day on the right.</summary>
     public partial class PeoplePage : ContentView, IScreen
     {
-        private const double CardWidth = 264;
+        private const double MinCardWidth = 248;
+        private const double Gap = 16;
 
         private static readonly (string Title, PeopleSort Sort)[] Sorts =
         [
@@ -21,6 +22,7 @@ namespace Athena_UI
         private readonly IPeopleDirectory _people;
         private readonly ICalendarProvider _calendar;
         private readonly ICategoryStore _categories;
+        private readonly IPersonCategoryStore _groups;
         private readonly PersonEditor _editor;
         private readonly DayPanel _day;
         private readonly TimeProvider _clock;
@@ -28,14 +30,15 @@ namespace Athena_UI
         private readonly Entry _search = Ui.Input("", "Ім’я, телефон, telegram, пошта");
         private readonly VerticalStackLayout _filter = new() { Spacing = 4 };
         private readonly Picker _sort;
-        private readonly FlexLayout _cards = new()
+        private readonly Grid _cards = new()
         {
-            Wrap = FlexWrap.Wrap,
-            AlignItems = FlexAlignItems.Start,
-            AlignContent = FlexAlignContent.Start,
-            // Room for the outline of a highlighted card.
-            Padding = new Thickness(2)
+            ColumnSpacing = Gap,
+            RowSpacing = Gap,
+            // Room for the outline of a highlighted card and for the scroll bar.
+            Padding = new Thickness(4, 4, 16, 4)
         };
+        private readonly List<View> _shown = [];
+        private int _columns;
         private string? _category;
         private int _version;
 
@@ -45,9 +48,16 @@ namespace Athena_UI
             ICategoryStore categories,
             PersonEditor editor,
             DayPanel day,
-            TimeProvider clock)
+            TimeProvider clock,
+            IPersonCategoryStore groups)
         {
             InitializeComponent();
+            _groups = groups;
+            _cards.SizeChanged += (_, _) =>
+            {
+                if (ColumnsFor(_cards.Width) != _columns)
+                    Arrange();
+            };
             _people = people;
             _calendar = calendar;
             _categories = categories;
@@ -94,6 +104,7 @@ namespace Athena_UI
             var people = await _people.GetAllAsync();
             var events = await _calendar.GetAsync(DateTime.MinValue, DateTime.MaxValue);
             var categories = await _categories.GetAllAsync();
+            var groups = await _groups.GetAllAsync();
             // Typing may have started a newer search meanwhile.
             if (version != _version)
                 return;
@@ -101,23 +112,46 @@ namespace Athena_UI
             var now = _clock.GetLocalNow().DateTime;
             var search = _search.Text;
             var found = PeopleBrowser.Browse(people, events, now, search, null,
-                Sorts[Math.Max(_sort.SelectedIndex, 0)].Sort);
-            DrawFilter(found);
+                Sorts[Math.Max(_sort.SelectedIndex, 0)].Sort, groups);
+            // The chosen category may have been renamed or deleted since.
+            if (_category is not null && groups.All(g => g.Name != _category))
+                _category = null;
+            DrawFilter(found, groups);
 
-            _cards.Clear();
+            _shown.Clear();
             var shown = found.Where(m => _category is null || m.Category == _category).ToList();
             if (shown.Count == 0)
-                _cards.Add(Ui.Muted(people.Count == 0 ? "Поки нікого немає" : "Нікого не знайдено", 14));
+                _shown.Add(Ui.Muted(people.Count == 0 ? "Поки нікого немає" : "Нікого не знайдено", 14));
             foreach (var match in shown)
-                _cards.Add(Card(match, people, categories));
+                _shown.Add(Card(match, people, categories, groups));
+            Arrange();
+        }
+
+        private static int ColumnsFor(double width) => CardGrid.Columns(width - 20, MinCardWidth, Gap);
+
+        /// <summary>Equal columns filling the width, as many as fit.</summary>
+        private void Arrange()
+        {
+            _columns = ColumnsFor(_cards.Width);
+            _cards.Clear();
+            _cards.ColumnDefinitions.Clear();
+            _cards.RowDefinitions.Clear();
+            for (var i = 0; i < _columns; i++)
+                _cards.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            for (var i = 0; i < _shown.Count; i++)
+            {
+                if (i % _columns == 0)
+                    _cards.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                _cards.Add(_shown[i], i % _columns, i / _columns);
+            }
         }
 
         /// <summary>The categories with the number of people the search leaves in each.</summary>
-        private void DrawFilter(IReadOnlyList<PersonMatch> found)
+        private void DrawFilter(IReadOnlyList<PersonMatch> found, IReadOnlyList<PersonCategory> groups)
         {
             _filter.Clear();
             Add(null, "Усі", found.Count);
-            foreach (var category in PeopleBrowser.Categories)
+            foreach (var category in groups.Select(g => g.Name))
             {
                 var count = found.Count(m => m.Category == category);
                 if (count > 0 || category == _category)
@@ -143,14 +177,19 @@ namespace Athena_UI
             }
         }
 
-        private View Card(PersonMatch match, IReadOnlyList<Person> people, IReadOnlyList<EventCategory> categories)
+        private View Card(
+            PersonMatch match,
+            IReadOnlyList<Person> people,
+            IReadOnlyList<EventCategory> categories,
+            IReadOnlyList<PersonCategory> groups)
         {
             var person = match.Person;
             var name = person.Nickname is null ? person.Name : $"{person.Name} («{person.Nickname}»)";
             var relation = string.Join(", ", person.Relations.Where(r => r.PersonId == Relation.User).Select(r => r.Type));
-            var body = Ui.Column(4,
-                Ui.Text(name, 15, bold: true),
+            var group = Ui.Row(Ui.Space,
+                CategoryColours.Swatch(groups.FirstOrDefault(g => g.Name == match.Category)?.Color ?? "#808080", 8),
                 Ui.Text(relation.Length > 0 ? $"{match.Category} · {relation}" : match.Category, 12, Colour.Accent));
+            var body = Ui.Column(4, Ui.Text(name, 15, bold: true), group);
 
             var about = person.Notes ?? string.Join("; ", person.Preferences.Take(2));
             if (about.Length > 0)
@@ -183,8 +222,7 @@ namespace Athena_UI
                 body.Insert(0, Ui.Text($"Сьогодні {today.Start:HH:mm} · {today.Title}", 11, bold: true));
             }
 
-            card.WidthRequest = CardWidth;
-            card.Margin = new Thickness(0, 0, 16, 16);
+            card.VerticalOptions = LayoutOptions.Start;
             card.OnTap(async () =>
             {
                 if (await _editor.ShowAsync(person))

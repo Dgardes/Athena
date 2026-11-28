@@ -30,6 +30,8 @@ namespace Athena_UI.Views
         private readonly ICategoryStore _categories;
         private readonly EventCategoryEditor _categoryEditor;
         private readonly TaskSettingsSection _tasks;
+        private readonly IPersonCategoryStore _personCategories;
+        private readonly PersonCategoryEditor _personCategoryEditor;
         private readonly ThemeService _theme;
         private readonly ModelInfo _model;
         private readonly MemorySwitch _memory;
@@ -48,8 +50,12 @@ namespace Athena_UI.Views
             ChatService chat,
             Dialogs dialogs,
             EventCategoryEditor categoryEditor,
-            TaskSettingsSection tasks)
+            TaskSettingsSection tasks,
+            IPersonCategoryStore personCategories,
+            PersonCategoryEditor personCategoryEditor)
         {
+            _personCategories = personCategories;
+            _personCategoryEditor = personCategoryEditor;
             _categoryEditor = categoryEditor;
             _tasks = tasks;
             _autonomy = autonomy;
@@ -72,6 +78,7 @@ namespace Athena_UI.Views
                     "асистент запитає. Скасувати таке видалення не можна.",
                     [.. await _tasks.LinesAsync(Line)]),
                 await CategoriesAsync(),
+                await PersonCategoriesAsync(),
                 ThemeSection(),
                 ModelSection(),
                 MemorySection(),
@@ -152,24 +159,49 @@ namespace Athena_UI.Views
         {
             var lines = new List<View>();
             foreach (var category in await _categories.GetAllAsync())
-            {
-                var name = Ui.Row(Ui.Space, CategoryColours.Swatch(category.Color, 16), Ui.Text(category.Name));
-                name.VerticalOptions = LayoutOptions.Center;
-                var edit = Ui.Secondary("Змінити", async () => await EditCategoryAsync(category));
-                SemanticProperties.SetDescription(edit, $"Змінити категорію {category.Name}");
-                var line = new Grid
-                {
-                    ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)]
-                };
-                line.Add(name, 0);
-                line.Add(edit, 1);
-                lines.Add(line);
-            }
+                lines.Add(CategoryLine(category.Name, category.Color, "категорію",
+                    async () => await EditCategoryAsync(category)));
 
             var add = Ui.Primary("+ Категорія", async () => await EditCategoryAsync(null));
             add.HorizontalOptions = LayoutOptions.Start;
             lines.Add(add);
             return Section("Категорії подій", "Асистент обирає категорію, коли створює подію.", [.. lines]);
+        }
+
+        private async Task<View> PersonCategoriesAsync()
+        {
+            var lines = new List<View>();
+            foreach (var category in await _personCategories.GetAllAsync())
+                lines.Add(CategoryLine(category.Name, category.Color, "категорію людей", async () =>
+                {
+                    if (await _personCategoryEditor.ShowAsync(category))
+                        await RefreshAsync();
+                }));
+
+            var add = Ui.Primary("+ Категорія людей", async () =>
+            {
+                if (await _personCategoryEditor.ShowAsync(null))
+                    await RefreshAsync();
+            });
+            add.HorizontalOptions = LayoutOptions.Start;
+            lines.Add(add);
+            return Section("Категорії людей",
+                "Без обраної категорії людина потрапляє до однієї з них за тим, ким вона вам доводиться.", [.. lines]);
+        }
+
+        private static View CategoryLine(string title, string colour, string what, Action change)
+        {
+            var name = Ui.Row(Ui.Space, CategoryColours.Swatch(colour, 16), Ui.Text(title));
+            name.VerticalOptions = LayoutOptions.Center;
+            var edit = Ui.Secondary("Змінити", change);
+            SemanticProperties.SetDescription(edit, $"Змінити {what} {title}");
+            var line = new Grid
+            {
+                ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)]
+            };
+            line.Add(name, 0);
+            line.Add(edit, 1);
+            return line;
         }
 
         private async Task EditCategoryAsync(EventCategory? existing)

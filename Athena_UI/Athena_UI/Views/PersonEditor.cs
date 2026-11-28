@@ -4,7 +4,12 @@ using Athena_Core.Modules.People;
 namespace Athena_UI.Views
 {
     /// <summary>The dialog to add, view, change or delete a person by hand.</summary>
-    public sealed class PersonEditor(Dialogs dialogs, IPeopleEditor editor, IPeopleDirectory directory)
+    public sealed class PersonEditor(
+        Dialogs dialogs,
+        IPeopleEditor editor,
+        IPeopleDirectory directory,
+        IPersonCategoryStore categoryStore,
+        PersonCategoryEditor categoryEditor)
     {
         private const string ByRelation = "За зв’язком зі мною";
         private const string DateFormat = "dd.MM.yyyy";
@@ -30,10 +35,13 @@ namespace Athena_UI.Views
             var name = Ui.Input(person.Name, "Ім’я та прізвище");
             var nickname = Ui.Input(person.Nickname, "Як ви називаєте цю людину");
 
-            var categories = new List<string> { ByRelation };
-            categories.AddRange(PeopleBrowser.Categories);
-            var category = new Picker { ItemsSource = categories };
-            category.SelectedIndex = Math.Max(categories.IndexOf(person.Category ?? ByRelation), 0);
+            // A card refers to its category by name.
+            async Task<IReadOnlyList<Choice>> Categories() =>
+                (await categoryStore.GetAllAsync()).Select(c => new Choice(c.Name, c.Name)).ToList();
+
+            var (category, selectedCategory) = await ChoicePicker.CreateAsync(
+                "Категорія", person.Category, ByRelation, "+ Нова категорія", Categories,
+                async () => (await categoryEditor.AddAsync())?.Name);
 
             var relation = Ui.Input(
                 string.Join(", ", person.Relations.Where(r => r.PersonId == Relation.User).Select(r => r.Type)),
@@ -54,7 +62,8 @@ namespace Athena_UI.Views
                 var type = Ui.Input(link?.Type, "хто: дружина, брат…");
                 type.WidthRequest = 176;
                 var other = new Picker { ItemsSource = others.Select(p => p.Name).ToList(), WidthRequest = 224 };
-                other.Title = "кого";
+                // A title would be drawn above the list and push it out of line with the field.
+                SemanticProperties.SetDescription(other, "кого");
                 other.SelectedIndex = link is null ? -1 : others.FindIndex(p => p.Id == link.PersonId);
 
                 var row = (type, other, link);
@@ -122,7 +131,7 @@ namespace Athena_UI.Views
                     {
                         Name = name.Text ?? "",
                         Nickname = Value(nickname.Text),
-                        Category = category.SelectedIndex > 0 ? categories[category.SelectedIndex] : null,
+                        Category = selectedCategory(),
                         Phone = Value(phone.Text),
                         Email = Value(email.Text),
                         Telegram = Value(telegram.Text),

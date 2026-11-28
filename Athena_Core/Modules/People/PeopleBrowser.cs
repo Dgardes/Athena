@@ -4,6 +4,7 @@ namespace Athena_Core.Modules.People;
 
 public enum PeopleSort { Recent, Alphabet, Birthday }
 
+/// <param name="Category">Name of the category.</param>
 /// <param name="FoundIn">Where the search text was found when it was not the name.</param>
 /// <param name="Today">Today's event the person takes part in.</param>
 public sealed record PersonMatch(Person Person, string Category, string? FoundIn, CalendarEvent? Today);
@@ -11,46 +12,34 @@ public sealed record PersonMatch(Person Person, string Category, string? FoundIn
 /// <summary>The categories, search and order of the people screen.</summary>
 public static class PeopleBrowser
 {
-    public const string Friends = "Друзі";
-    public const string Colleagues = "Колеги";
-    public const string Clients = "Замовники";
-    public const string Family = "Родина";
-    public const string Study = "Навчання";
-    public const string Others = "Інші";
-
-    public static IReadOnlyList<string> Categories { get; } = [Friends, Colleagues, Clients, Family, Study, Others];
-
-    private static readonly (string Category, string[] Stems)[] RelationStems =
+    // "дружина" (wife) starts like "друж-" (friendship), so family is looked at first.
+    private static readonly (string CategoryId, string[] Stems)[] RelationStems =
     [
-        (Friends, ["друг", "друж", "подруг", "приятел"]),
-        (Colleagues, ["колег", "співробітни"]),
-        (Clients, ["замовни", "клієнт"]),
-        (Family, ["мам", "мати", "тат", "батьк", "брат", "сестр", "дружин", "чоловік", "син", "доньк", "бабус", "дідус", "родич", "тітк", "дядьк"]),
-        (Study, ["одногрупни", "однокурсни", "керівни", "викладач"])
+        (PersonCategory.Family, ["мам", "мати", "тат", "батьк", "брат", "сестр", "дружин", "чоловік", "син", "доньк", "бабус", "дідус", "родич", "тітк", "дядьк"]),
+        (PersonCategory.Friends, ["друг", "друж", "подруг", "приятел"]),
+        (PersonCategory.Colleagues, ["колег", "співробітни"]),
+        (PersonCategory.Clients, ["замовни", "клієнт"]),
+        (PersonCategory.Study, ["одногрупни", "однокурсни", "керівни", "викладач"])
     ];
 
     /// <summary>The chosen category, otherwise the one suggested by the relation to the user.</summary>
-    public static string CategoryOf(Person person)
+    /// <param name="categories">The user's list; null means the default one.</param>
+    public static string CategoryOf(Person person, IReadOnlyList<PersonCategory>? categories = null)
     {
-        if (!string.IsNullOrWhiteSpace(person.Category))
-            return person.Category;
+        categories ??= PersonCategory.Defaults;
+        if (categories.Any(c => c.Name == person.Category))
+            return person.Category!;
 
         foreach (var relation in person.Relations.Where(r => r.PersonId == Relation.User))
         {
             var type = relation.Type.ToLowerInvariant();
-            // "дружина" (wife) starts like "друж-" (friendship), so family is looked at first.
-            if (Starts(type, Family))
-                return Family;
-
-            var found = RelationStems.FirstOrDefault(c => Starts(type, c.Category));
-            if (found.Category is not null)
-                return found.Category;
+            var stems = RelationStems.FirstOrDefault(
+                c => c.Stems.Any(s => type.StartsWith(s, StringComparison.Ordinal)));
+            if (categories.FirstOrDefault(c => c.Id == stems.CategoryId) is { } found)
+                return found.Name;
         }
 
-        return Others;
-
-        static bool Starts(string type, string category) =>
-            RelationStems.First(c => c.Category == category).Stems.Any(s => type.StartsWith(s, StringComparison.Ordinal));
+        return categories.FirstOrDefault(c => c.Id == PersonCategory.Others)?.Name ?? "Інші";
     }
 
     /// <summary>
@@ -63,7 +52,8 @@ public static class PeopleBrowser
         DateTime now,
         string? search = null,
         string? category = null,
-        PeopleSort sort = PeopleSort.Alphabet)
+        PeopleSort sort = PeopleSort.Alphabet,
+        IReadOnlyList<PersonCategory>? categories = null)
     {
         var today = events
             .Where(e => e.Start < now.Date.AddDays(1) && e.End > now.Date)
@@ -74,7 +64,7 @@ public static class PeopleBrowser
         var matches = new List<PersonMatch>();
         foreach (var person in people)
         {
-            var own = CategoryOf(person);
+            var own = CategoryOf(person, categories);
             if (category is not null && own != category)
                 continue;
             if (!Matches(person, text, out var foundIn))

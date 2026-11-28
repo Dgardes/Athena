@@ -64,54 +64,12 @@ namespace Athena_UI.Views
             return entry;
         }
 
-        /// <summary>The category list with its last item opening the dialog for a new category.</summary>
-        private async Task<(Picker Picker, Func<string?> Selected)> CategoryPickerAsync(string? selected)
-        {
-            var all = await categories.GetAllAsync();
-            var picker = new Picker();
-            SemanticProperties.SetDescription(picker, "Категорія");
-            var filling = false;
-            var chosen = selected;
-
-            void Fill()
-            {
-                filling = true;
-                picker.ItemsSource = new[] { NoCategory }.Concat(all.Select(c => c.Name)).Append(NewCategory).ToList();
-                picker.SelectedIndex = all.ToList().FindIndex(c => c.Id == chosen) + 1;
-                filling = false;
-            }
-
-            picker.SelectedIndexChanged += (_, _) =>
-            {
-                var index = picker.SelectedIndex;
-                if (filling || index < 0)
-                    return;
-
-                if (index <= all.Count)
-                {
-                    chosen = index == 0 ? null : all[index - 1].Id;
-                    return;
-                }
-
-                // After the drop-down has closed: the list cannot be replaced while it is choosing.
-                picker.Dispatcher.Dispatch(async () =>
-                {
-                    if (await categoryEditor.AddAsync() is { } created)
-                    {
-                        all = await categories.GetAllAsync();
-                        chosen = created.Id;
-                    }
-
-                    Fill();
-                });
-            };
-            Fill();
-            return (picker, () => chosen);
-        }
-
         private async Task<bool> ShowDialogAsync(CalendarEvent? existing, DateTime start, DateTime end, int reminder)
         {
-            var (category, selectedCategory) = await CategoryPickerAsync(existing?.CategoryId);
+            var (category, selectedCategory) = await ChoicePicker.CreateAsync(
+                "Категорія", existing?.CategoryId, NoCategory, NewCategory,
+                async () => (await categories.GetAllAsync()).Select(c => new Choice(c.Id, c.Name)).ToList(),
+                async () => (await categoryEditor.AddAsync())?.Id);
 
             var priority = new Picker { ItemsSource = Priorities.Select(p => p.Title).ToList(), WidthRequest = 192 };
             priority.SelectedIndex = Array.FindIndex(Priorities, p => p.Priority == (existing?.Priority ?? TaskPriority.Normal));

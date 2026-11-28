@@ -25,6 +25,15 @@ public class UiLogicTests
     [InlineData("1:2:3")]
     public void TextThatIsNoTimeIsRefused(string typed) => Assert.Null(TimeInput.Parse(typed));
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(247, 1)]
+    [InlineData(511, 1)]
+    [InlineData(512, 2)]
+    [InlineData(1300, 4)]
+    public void CardsGetAsManyColumnsAsFit(double width, int columns) =>
+        Assert.Equal(columns, CardGrid.Columns(width, 248, 16));
+
     [Fact]
     public void OnlyTallBlocksShowTheTimeOnItsOwnLine()
     {
