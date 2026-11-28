@@ -5,7 +5,11 @@ namespace Athena_Core.Core;
 
 /// <summary>Builds the system prompt: fixed instructions, current time and the memory snapshot.</summary>
 public sealed class MemoryInjector(
-    IMemoryService memory, TimeProvider clock, IEnumerable<IPromptSection> sections, MemorySwitch memorySwitch)
+    IMemoryService memory,
+    TimeProvider clock,
+    IEnumerable<IPromptSection> sections,
+    MemorySwitch memorySwitch,
+    ICharacterSettings character)
 {
     private const string Instructions =
         """
@@ -26,7 +30,8 @@ public sealed class MemoryInjector(
     public async Task<string> BuildSystemPromptAsync(string query, CancellationToken ct = default)
     {
         var snapshot = memorySwitch.Enabled ? await memory.GetRelevantContextAsync(query, ct) : MemorySnapshot.Empty;
-        var prompt = new StringBuilder(Instructions).AppendLine().AppendLine();
+        var prompt = new StringBuilder(Instructions).AppendLine();
+        prompt.Append(CharacterPrompt.Build(await character.GetAsync(ct))).AppendLine();
 
         AppendCurrentTime(prompt, clock.GetLocalNow().DateTime);
         foreach (var section in sections.Where(s => memorySwitch.Enabled || s is not IMemoryModule))

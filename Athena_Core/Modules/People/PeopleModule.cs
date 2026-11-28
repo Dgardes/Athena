@@ -15,6 +15,7 @@ public sealed class PeopleModule(
     private const int MaxEpisodes = 5;
     private const int MaxUpcomingEvents = 20;
     private const int UpcomingDays = 14;
+    private const int BirthdayDays = 7;
 
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("uk-UA");
 
@@ -61,10 +62,24 @@ public sealed class PeopleModule(
             with { Label = "читання вашого профілю" }
     ];
 
-    public async Task<string?> BuildAsync(string query, CancellationToken ct = default) =>
-        await userContext.IsCollectingAsync(ct)
-            ? null
-            : "Збирання контексту користувача вимкнено: не викликай save_user_fact.";
+    public async Task<string?> BuildAsync(string query, CancellationToken ct = default)
+    {
+        var lines = new List<string>();
+        if (!await userContext.IsCollectingAsync(ct))
+            lines.Add("Збирання контексту користувача вимкнено: не викликай save_user_fact.");
+
+        var today = clock.GetLocalNow().DateTime.Date;
+        var birthdays = (await GetAllAsync(ct))
+            .Select(p => (p.Name, Days: PeopleBrowser.DaysToBirthday(p, today)))
+            .Where(p => p.Days <= BirthdayDays)
+            .OrderBy(p => p.Days)
+            .Select(p => $"{p.Name} — {today.AddDays(p.Days).ToString("d MMMM", Culture)}")
+            .ToList();
+        if (birthdays.Count > 0)
+            lines.Add($"Дні народження в найближчі {BirthdayDays} днів: {string.Join("; ", birthdays)}.");
+
+        return lines.Count == 0 ? null : string.Join('\n', lines);
+    }
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
         toolName switch

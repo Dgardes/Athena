@@ -22,6 +22,7 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<SettingsCommands>();
         services.AddSingleton<MemorySwitch>();
         services.AddSingleton<ITaskSettings, StoredTaskSettings>();
+        services.AddSingleton<ICharacterSettings, StoredCharacterSettings>();
         services.AddSingleton<ChangeLog>();
         services.AddSingleton<MemoryInjector>();
         services.AddSingleton<AthenaAgent>();

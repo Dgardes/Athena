@@ -30,6 +30,7 @@ namespace Athena_UI.Views
         private readonly ICategoryStore _categories;
         private readonly EventCategoryEditor _categoryEditor;
         private readonly TaskSettingsSection _tasks;
+        private readonly ICharacterSettings _character;
         private readonly IPersonCategoryStore _personCategories;
         private readonly PersonCategoryEditor _personCategoryEditor;
         private readonly ThemeService _theme;
@@ -52,8 +53,10 @@ namespace Athena_UI.Views
             EventCategoryEditor categoryEditor,
             TaskSettingsSection tasks,
             IPersonCategoryStore personCategories,
-            PersonCategoryEditor personCategoryEditor)
+            PersonCategoryEditor personCategoryEditor,
+            ICharacterSettings character)
         {
+            _character = character;
             _personCategories = personCategories;
             _personCategoryEditor = personCategoryEditor;
             _categoryEditor = categoryEditor;
@@ -73,6 +76,7 @@ namespace Athena_UI.Views
         {
             var sections = Ui.Column(16,
                 await AutonomyAsync(),
+                await CharacterAsync(),
                 Section("Задачі",
                     "Події, які програма видаляє сама. Невиконані з високим пріоритетом не видаляються: про них " +
                     "асистент запитає. Скасувати таке видалення не можна.",
@@ -154,6 +158,33 @@ namespace Athena_UI.Views
             return Section("Самостійність асистента",
                 "Загальний режим задає всі типи дій одразу. Для кожного типу: спершу питати, робити одразу " +
                 "з кнопкою «Скасувати» або не змінювати нічого.", [.. lines]);
+        }
+
+        private async Task<View> CharacterAsync()
+        {
+            var current = await _character.GetAsync();
+
+            View Setting<T>(string title, T selected, (T Value, string Title)[] options,
+                Func<AssistantCharacter, T, AssistantCharacter> change) where T : struct, Enum
+            {
+                var picker = new Picker { ItemsSource = options.Select(o => o.Title).ToList(), WidthRequest = 256 };
+                picker.SelectedIndex = Array.FindIndex(options, o => o.Value.Equals(selected));
+                SemanticProperties.SetDescription(picker, title);
+                picker.SelectedIndexChanged += async (_, _) =>
+                    await _character.SetAsync(change(await _character.GetAsync(), options[picker.SelectedIndex].Value));
+                return Line(title, picker);
+            }
+
+            return Section("Характер асистента", "Діє з наступного повідомлення.",
+                Setting("Тон", current.Tone,
+                    [(Tone.Friendly, "Дружній"), (Tone.Reserved, "Стриманий")],
+                    (c, value) => c with { Tone = value }),
+                Setting("Звертання", current.Address,
+                    [(AddressForm.Informal, "На «ти»"), (AddressForm.Formal, "На «Ви»")],
+                    (c, value) => c with { Address = value }),
+                Setting("Проактивність", current.Proactivity,
+                    [(Proactivity.Moderate, "Помірно"), (Proactivity.Off, "Вимкнено")],
+                    (c, value) => c with { Proactivity = value }));
         }
 
         private async Task<View> CategoriesAsync()
