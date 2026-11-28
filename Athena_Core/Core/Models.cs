@@ -87,6 +87,8 @@ public sealed record CalendarEvent(
     IReadOnlyList<string> Participants)
 {
     public string? CategoryId { get; init; }
+
+    public string? Description { get; init; }
 }
 
 public sealed record Reminder(string Id, string Text, DateTime At, bool Delivered = false, string? EventId = null);

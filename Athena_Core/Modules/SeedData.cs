@@ -8,13 +8,17 @@ namespace Athena_Core.Modules;
 public sealed class SeedData(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock, ICategoryStore categories)
 {
     private const string MarkerKey = "meta/seeded";
+    private const string CategorizedKey = "meta/seed-categories";
 
     public async Task EnsureSeededAsync(CancellationToken ct = default)
     {
         // Also for databases seeded before categories existed.
         await categories.EnsureDefaultsAsync(ct);
         if (await storage.GetAsync<bool>(MarkerKey, ct))
+        {
+            await CategorizeAsync(ct);
             return;
+        }
 
         var now = clock.GetLocalNow();
         var monday = now.Date.AddDays(-(((int)now.DayOfWeek + 6) % 7));
@@ -42,14 +46,35 @@ public sealed class SeedData(IStorageProvider storage, ICalendarProvider calenda
             await people.StoreEpisodeAsync(new Episode(now.AddDays(-daysAgo), user, assistant), ct);
 
         await storage.SetAsync(MarkerKey, true, ct);
+        await storage.SetAsync(CategorizedKey, true, ct);
     }
 
-    private static string? CategoryOf(string title) => title switch
+    /// <summary>
+    /// Once per database: test events seeded before they had categories get one by their title.
+    /// A category the user has chosen stays.
+    /// </summary>
+    private async Task CategorizeAsync(CancellationToken ct)
+    {
+        if (await storage.GetAsync<bool>(CategorizedKey, ct))
+            return;
+
+        var existing = (await categories.GetAllAsync(ct)).Select(c => c.Id).ToHashSet();
+        var events = await calendar.GetAsync(DateTime.MinValue, DateTime.MaxValue, ct);
+        foreach (var calendarEvent in events.Where(e => e.Id.StartsWith("seed", StringComparison.Ordinal) && e.CategoryId is null))
+        {
+            var category = CategoryOf(calendarEvent.Title);
+            if (existing.Contains(category))
+                await calendar.UpdateAsync(calendarEvent with { CategoryId = category }, ct);
+        }
+
+        await storage.SetAsync(CategorizedKey, true, ct);
+    }
+
+    private static string CategoryOf(string title) => title switch
     {
         "Робота" => "cat-work",
-        "Синхронізація з Оленою" or "Обід із Софією" => "cat-meeting",
+        "Синхронізація з Оленою" or "Обід із Софією" or "Поїздка до мами" => "cat-meeting",
         "Спортзал" or "Футбол з Андрієм" or "Настільні ігри" => "cat-hobby",
-        "Поїздка до мами" => null,
         _ => "cat-study"
     };
 

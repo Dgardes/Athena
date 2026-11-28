@@ -211,7 +211,8 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             e.Start,
             e.End,
             e.Participants,
-            Category = e.CategoryId is null ? null : names.GetValueOrDefault(e.CategoryId)
+            Category = e.CategoryId is null ? null : names.GetValueOrDefault(e.CategoryId),
+            e.Description
         }));
     }
 

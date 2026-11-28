@@ -13,7 +13,8 @@ public sealed record EventDraft(
     DateTime End,
     IReadOnlyList<string> Participants,
     int ReminderMinutes = 0,
-    string? CategoryId = null);
+    string? CategoryId = null,
+    string? Description = null);
 
 /// <summary>
 /// Manual changes made by the user. They go through the same module as the assistant's,
@@ -42,7 +43,8 @@ public sealed class CalendarEditor(ICalendarProvider calendar, IModuleContext mo
 
         var calendarEvent = new CalendarEvent(draft.Id ?? NewId(), title, draft.Start, draft.End, draft.Participants)
         {
-            CategoryId = draft.CategoryId
+            CategoryId = draft.CategoryId,
+            Description = string.IsNullOrWhiteSpace(draft.Description) ? null : draft.Description.Trim()
         };
         if (draft.Id is null)
             await calendar.AddAsync(calendarEvent, ct);

@@ -25,11 +25,10 @@ namespace Athena_UI.Views
             (AutonomyMode.Off, "Не змінювати")
         ];
 
-        private static readonly string[] Presets =
-            ["#7FAEF5", "#F2A766", "#C3A1EE", "#4FCBBE", "#F08C9B", "#E8CC5A", "#8FD174", "#B8C2CC"];
 
         private readonly IAutonomySettings _autonomy;
         private readonly ICategoryStore _categories;
+        private readonly EventCategoryEditor _categoryEditor;
         private readonly ThemeService _theme;
         private readonly ModelInfo _model;
         private readonly MemorySwitch _memory;
@@ -46,8 +45,10 @@ namespace Athena_UI.Views
             MemorySwitch memory,
             IUserContext context,
             ChatService chat,
-            Dialogs dialogs)
+            Dialogs dialogs,
+            EventCategoryEditor categoryEditor)
         {
+            _categoryEditor = categoryEditor;
             _autonomy = autonomy;
             _categories = categories;
             _theme = theme;
@@ -166,42 +167,7 @@ namespace Athena_UI.Views
 
         private async Task EditCategoryAsync(EventCategory? existing)
         {
-            var name = Ui.Input(existing?.Name, "Назва категорії");
-            var colour = Ui.Input(existing?.Color ?? Presets[0], "#RRGGBB");
-            colour.WidthRequest = 128;
-            colour.HorizontalOptions = LayoutOptions.Start;
-            SemanticProperties.SetDescription(colour, "Колір");
-
-            var swatches = new HorizontalStackLayout { Spacing = Ui.Space };
-            foreach (var preset in Presets)
-            {
-                var swatch = new Button
-                {
-                    BackgroundColor = Color.FromArgb(preset),
-                    WidthRequest = 32,
-                    HeightRequest = 32,
-                    MinimumWidthRequest = 32,
-                    CornerRadius = 8
-                };
-                swatch.Clicked += (_, _) => colour.Text = preset;
-                SemanticProperties.SetDescription(swatch, $"Колір {preset}");
-                swatches.Add(swatch);
-            }
-
-            var saved = await _dialogs.EditAsync(
-                existing is null ? "Нова категорія" : "Категорія",
-                Ui.Column(16, Ui.Field("Назва", name), Ui.Field("Колір", Ui.Column(Ui.Space, swatches, colour))),
-                save: () => _categories.SaveAsync(
-                    new EventCategory(existing?.Id ?? "", name.Text ?? "", (colour.Text ?? "").Trim())),
-                delete: existing is null
-                    ? null
-                    : async () =>
-                    {
-                        await _categories.DeleteAsync(existing.Id);
-                        return null;
-                    },
-                deleteQuestion: $"Події категорії «{existing?.Name}» залишаться без категорії.");
-            if (saved)
+            if (await _categoryEditor.ShowAsync(existing))
                 await RefreshAsync();
         }
 
@@ -296,8 +262,6 @@ namespace Athena_UI.Views
             var fields = Ui.Column(16, Ui.Field("Ім’я", name));
             foreach (var (module, editor) in editors)
                 fields.Add(Ui.Field(module, editor));
-            fields.Padding = new Thickness(0, 0, 16, 0);
-
             var saved = await _dialogs.EditAsync(
                 "Контекст користувача",
                 fields,

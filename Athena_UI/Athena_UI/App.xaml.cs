@@ -25,7 +25,11 @@
                 MinimumHeight = 640
             };
 #if WINDOWS
-            window.HandlerChanged += (_, _) => WinUI.MouseNavigation.Attach(window, page);
+            window.HandlerChanged += (_, _) =>
+            {
+                WinUI.MouseNavigation.Attach(window, page);
+                WinUI.DialogKeys.Attach(window, _services.GetRequiredService<Dialogs>());
+            };
 #endif
             return window;
         }

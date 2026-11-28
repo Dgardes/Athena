@@ -9,9 +9,19 @@ namespace Athena_UI.Views
         private const string ByRelation = "За зв’язком зі мною";
         private const string DateFormat = "dd.MM.yyyy";
 
-        public async Task<bool> ShowAsync(Person? existing)
+        /// <summary>A new person with the name already filled in, e.g. from the event dialog.</summary>
+        /// <returns>The saved person, or null when the user cancelled.</returns>
+        public async Task<Person?> AddAsync(string suggestedName)
         {
-            var person = existing ?? new Person("", "");
+            var before = (await directory.GetAllAsync()).Select(p => p.Id).ToHashSet();
+            return await ShowAsync(null, suggestedName)
+                ? (await directory.GetAllAsync()).FirstOrDefault(p => !before.Contains(p.Id))
+                : null;
+        }
+
+        public async Task<bool> ShowAsync(Person? existing, string suggestedName = "")
+        {
+            var person = existing ?? new Person("", suggestedName);
             var others = (await directory.GetAllAsync())
                 .Where(p => p.Id != person.Id)
                 .OrderBy(p => p.Name)
@@ -82,8 +92,6 @@ namespace Athena_UI.Views
                 Ui.Field("Ким доводиться іншим людям", Ui.Column(Ui.Space, links, addLink)));
             if (incoming.Count > 0)
                 fields.Add(Ui.Field("Зв’язки інших із цією людиною", Ui.Text(string.Join('\n', incoming), 13)));
-            fields.Padding = new Thickness(0, 0, 16, 0);
-
             return await dialogs.EditAsync(
                 existing is null ? "Нова людина" : person.Name,
                 fields,

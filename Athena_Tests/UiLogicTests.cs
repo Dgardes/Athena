@@ -4,6 +4,34 @@ namespace Athena_Tests;
 
 public class UiLogicTests
 {
+    [Theory]
+    [InlineData("1800", "18:00")]
+    [InlineData("18.00", "18:00")]
+    [InlineData("18 00", "18:00")]
+    [InlineData("18", "18:00")]
+    [InlineData(" 9:05 ", "09:05")]
+    [InlineData("930", "09:30")]
+    [InlineData("0", "00:00")]
+    public void TimeIsReadHoweverItIsTyped(string typed, string expected) =>
+        Assert.Equal(expected, TimeInput.Format(TimeInput.Parse(typed)!.Value));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("25")]
+    [InlineData("18:60")]
+    [InlineData("18:5")]
+    [InlineData("12345")]
+    [InlineData("вечір")]
+    [InlineData("1:2:3")]
+    public void TextThatIsNoTimeIsRefused(string typed) => Assert.Null(TimeInput.Parse(typed));
+
+    [Fact]
+    public void OnlyTallBlocksShowTheTimeOnItsOwnLine()
+    {
+        Assert.False(WeekLayout.FitsTwoLines(0.5 * 48 - 2));
+        Assert.True(WeekLayout.FitsTwoLines(48 - 2));
+    }
+
     [Fact]
     public void BackAndForwardWalkTheVisitedPlaces()
     {

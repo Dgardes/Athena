@@ -5,6 +5,9 @@ public sealed record BlockPlace<T>(T Item, double StartHour, double EndHour, int
 
 public static class WeekLayout
 {
+    /// <summary>Whether a block of this height has room for the title and the time on two lines.</summary>
+    public static bool FitsTwoLines(double blockHeight) => blockHeight >= 36;
+
     /// <summary>The Monday of the week the day belongs to.</summary>
     public static DateTime MondayOf(DateTime day) => day.Date.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 

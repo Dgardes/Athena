@@ -215,10 +215,10 @@ namespace Athena_UI
 
             foreach (var place in WeekLayout.Place(events, e => e.Start, e => e.End, day))
             {
-                var block = Block(place.Item, categories);
+                var height = Math.Max((place.EndHour - place.StartHour) * HourHeight - 2, 20);
+                var block = Block(place.Item, categories, WeekLayout.FitsTwoLines(height));
                 var width = 1.0 / place.Columns;
                 var x = place.Columns == 1 ? 0 : (double)place.Column / (place.Columns - 1);
-                var height = Math.Max((place.EndHour - place.StartHour) * HourHeight - 2, 20);
                 AbsoluteLayout.SetLayoutBounds(block, new Rect(x, place.StartHour * HourHeight + 1, width, height));
                 AbsoluteLayout.SetLayoutFlags(block,
                     AbsoluteLayoutFlags.XProportional | AbsoluteLayoutFlags.WidthProportional);
@@ -228,14 +228,18 @@ namespace Athena_UI
             return column;
         }
 
-        private View Block(CalendarEvent calendarEvent, IReadOnlyList<EventCategory> categories)
+        private View Block(CalendarEvent calendarEvent, IReadOnlyList<EventCategory> categories, bool twoLines)
         {
-            var title = Ui.Text(calendarEvent.Title, 12, bold: true);
+            var title = Ui.Text(
+                twoLines ? calendarEvent.Title : $"{calendarEvent.Start:HH:mm} · {calendarEvent.Title}", 12, bold: true);
             // A short block has room for one line of the title only, so that the time stays visible.
             if (calendarEvent.End - calendarEvent.Start <= TimeSpan.FromMinutes(75))
                 title.LineBreakMode = LineBreakMode.TailTruncation;
             var time = Ui.Muted($"{calendarEvent.Start:HH:mm}–{calendarEvent.End:HH:mm}", 11);
+            time.IsVisible = twoLines;
             var block = Ui.Card(Ui.Column(0, title, time), radius: 8, padding: 4);
+            if (!twoLines)
+                block.Padding = new Thickness(4, 1);
             if (CategoryColours.Of(calendarEvent.CategoryId, categories) is { } colours)
             {
                 block.RemoveDynamicResource(VisualElement.BackgroundColorProperty);

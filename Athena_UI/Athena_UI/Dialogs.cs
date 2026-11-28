@@ -8,9 +8,23 @@ namespace Athena_UI
     /// </summary>
     public sealed class Dialogs
     {
+        /// <summary>StyleId of a field that handles Enter itself instead of saving the dialog.</summary>
+        public const string OwnEnter = "own-enter";
+
         private Grid? _host;
 
         public bool IsOpen => _host?.Children.Count > 0;
+
+        /// <summary>Closes the topmost dialog without saving, as "Скасувати" does.</summary>
+        /// <returns>False when no dialog is open.</returns>
+        public bool CloseTop()
+        {
+            if (_host?.Children.LastOrDefault() is not DialogLayer top)
+                return false;
+
+            top.Close();
+            return true;
+        }
 
         public void Attach(Grid host)
         {
@@ -94,8 +108,30 @@ namespace Athena_UI
             buttons.Add(Ui.Quiet("Скасувати", () => layer.Close()), 2);
             buttons.Add(Ui.Primary("Зберегти", async () => await RunAsync(save)), 3);
 
-            Show(layer, title, new ScrollView { Content = fields, MaximumHeightRequest = 480 }, error, buttons);
+            SaveOnEnter(fields, async () => await RunAsync(save));
+            // The bar stays visible so that it is clear there is more below.
+            var scroll = new ScrollView
+            {
+                Content = new ContentView { Content = fields, Padding = new Thickness(0, 0, 16, 0) },
+                MaximumHeightRequest = 480,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Always
+            };
+            Show(layer, title, scroll, error, buttons);
             return done.Task;
+        }
+
+        /// <summary>Enter in a one-line field saves, also in fields added while the dialog is open.</summary>
+        private static void SaveOnEnter(View fields, Action save)
+        {
+            void Hook(object? element)
+            {
+                if (element is Entry entry && entry.StyleId != OwnEnter)
+                    entry.Completed += (_, _) => save();
+            }
+
+            foreach (var element in ((IVisualTreeElement)fields).GetVisualTreeDescendants())
+                Hook(element);
+            fields.DescendantAdded += (_, e) => Hook(e.Element);
         }
 
         public Task<bool> ConfirmAsync(string title, string question, string accept = "Так")

@@ -94,6 +94,30 @@ public static class PeopleBrowser
         return ordered.ThenBy(m => m.Person.Name, alphabet).ToList();
     }
 
+    /// <summary>
+    /// People whose name or nickname contains the typed text, those whose words start with it
+    /// first, without the ones already chosen.
+    /// </summary>
+    public static IReadOnlyList<Person> Suggest(
+        IReadOnlyList<Person> people, string? text, IReadOnlyCollection<string> chosen, int limit)
+    {
+        var typed = text?.Trim() ?? "";
+        if (typed.Length == 0)
+            return [];
+
+        bool StartsWord(string? value) => value is not null
+            && value.Split(' ').Any(word => word.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
+
+        return people
+            .Where(p => Contains(p.Name, typed) || Contains(p.Nickname, typed))
+            .Where(p => !chosen.Any(c => c.Equals(p.Name, StringComparison.OrdinalIgnoreCase)
+                || c.Equals(p.Nickname, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(p => StartsWord(p.Name) || StartsWord(p.Nickname))
+            .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(limit)
+            .ToList();
+    }
+
     public static bool TakesPart(Person person, CalendarEvent calendarEvent) =>
         calendarEvent.Participants.Any(p =>
             p.Equals(person.Name, StringComparison.OrdinalIgnoreCase)
