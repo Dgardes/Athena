@@ -89,6 +89,13 @@ public sealed record CalendarEvent(
     public string? CategoryId { get; init; }
 
     public string? Description { get; init; }
+
+    public TaskPriority Priority { get; init; }
+
+    public bool Done { get; init; }
+
+    /// <summary>When the event was recorded or its "done" mark last changed.</summary>
+    public DateTimeOffset? StatusChangedAt { get; init; }
 }
 
 public sealed record Reminder(string Id, string Text, DateTime At, bool Delivered = false, string? EventId = null);

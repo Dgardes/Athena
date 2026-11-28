@@ -230,8 +230,8 @@ namespace Athena_UI
 
         private View Block(CalendarEvent calendarEvent, IReadOnlyList<EventCategory> categories, bool twoLines)
         {
-            var title = Ui.Text(
-                twoLines ? calendarEvent.Title : $"{calendarEvent.Start:HH:mm} · {calendarEvent.Title}", 12, bold: true);
+            var name = TaskMarks.Title(calendarEvent);
+            var title = Ui.Text(twoLines ? name : $"{calendarEvent.Start:HH:mm} · {name}", 12, bold: true);
             // A short block has room for one line of the title only, so that the time stays visible.
             if (calendarEvent.End - calendarEvent.Start <= TimeSpan.FromMinutes(75))
                 title.LineBreakMode = LineBreakMode.TailTruncation;
@@ -256,14 +256,17 @@ namespace Athena_UI
                 block.StrokeThickness = 1;
             }
 
+            TaskMarks.Dim(calendarEvent, block, title);
             block.OnTap(async () =>
             {
                 if (await _editor.EditAsync(calendarEvent))
                     await RefreshAsync();
             });
-            var description = $"Подія {calendarEvent.Title}, {calendarEvent.Start.ToString("d MMMM HH:mm", Culture)}";
+            var state = TaskMarks.Describe(calendarEvent);
+            var description = $"Подія {calendarEvent.Title}, {calendarEvent.Start.ToString("d MMMM HH:mm", Culture)}{state}";
             SemanticProperties.SetDescription(block, description);
-            ToolTipProperties.SetText(block, $"{calendarEvent.Title}\n{calendarEvent.Start:HH:mm}–{calendarEvent.End:HH:mm}");
+            ToolTipProperties.SetText(block,
+                $"{calendarEvent.Title}\n{calendarEvent.Start:HH:mm}–{calendarEvent.End:HH:mm}{state}");
             return block;
         }
 

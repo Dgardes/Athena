@@ -39,6 +39,11 @@ internal static class ToolSupport
 
     public static JsonObject Integer(string description) => new() { ["type"] = "integer", ["description"] = description };
 
+    public static JsonObject Flag(string description) => new() { ["type"] = "boolean", ["description"] = description };
+
+    public static bool? OptionalBool(this JsonObject args, string name) =>
+        bool.TryParse(args[name]?.ToString(), out var value) ? value : null;
+
     public static JsonObject TextList(string description) => new()
     {
         ["type"] = "array",

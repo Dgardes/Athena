@@ -164,6 +164,42 @@ public sealed class AthenaAgent(
         return await ResolvePendingAsync(request, pending, confirmed, Stopwatch.StartNew(), ct);
     }
 
+    /// <summary>
+    /// An action the user picked from buttons, without the model. The autonomy settings apply
+    /// as they do to the model's own calls.
+    /// </summary>
+    public async Task<AssistantResponse> PerformChosenAsync(
+        string toolName, JsonObject arguments, CancellationToken ct = default)
+    {
+        var timer = Stopwatch.StartNew();
+        session.Propose([]);
+
+        AssistantResponse Answer(string text, List<ToolInvocation>? invocations = null) =>
+            new(text, invocations ?? [], TokenUsage.Zero, timer.Elapsed, TimeSpan.Zero, 0);
+
+        AutonomyMode? mode = router.ActionKindOf(toolName) is { } kind ? await autonomy.GetAsync(kind, ct) : null;
+        if (mode == AutonomyMode.Off)
+            return Answer($"{Forbidden} Нічого не змінено.");
+
+        var description = await router.DescribeAsync(toolName, arguments, [], ct);
+        if (!description.Success)
+            return Answer($"Не вдалося: {description.Content}");
+
+        if (mode == AutonomyMode.Ask)
+        {
+            PendingAction[] proposal = [new PendingAction(toolName, arguments, description.Content)];
+            return Answer(ConfirmationPrompt(proposal)) with { ProposalId = session.Propose(proposal) };
+        }
+
+        var performed = new List<string>();
+        var recording = changes.Begin();
+        var result = await PerformAsync(toolName, arguments, performed, ct);
+        var changeId = await changes.CommitAsync(recording, performed, ct);
+        var text = result.Success ? $"Виконано: {description.Content}" : $"Не вдалося: {result.Content}";
+        session.Notes.Add($"Користувач обрав дію кнопкою. {text}");
+        return Answer(text, [Invocation(toolName, arguments, result)]) with { ChangeId = changeId };
+    }
+
     /// <summary>Undoes the changes of one answer and tells the model about it.</summary>
     public async Task<UndoResult> UndoAsync(string changeId, CancellationToken ct = default)
     {
@@ -251,5 +287,5 @@ public sealed class AthenaAgent(
         new(router.FindModuleId(toolName) ?? "?", toolName, arguments.ToJsonString(LogJson), result.Success, result.Content);
 
     private static string ConfirmationPrompt(IEnumerable<PendingAction> proposals) =>
-        $"Потрібне ваше підтвердження:\n{string.Join('\n', proposals.Select(p => $"• {p.Description}"))}\nПідтвердити?";
+        $"Потрібне підтвердження:\n{string.Join('\n', proposals.Select(p => $"• {p.Description}"))}\nПідтвердити?";
 }

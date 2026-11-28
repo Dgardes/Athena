@@ -29,6 +29,7 @@ namespace Athena_UI.Views
         private readonly IAutonomySettings _autonomy;
         private readonly ICategoryStore _categories;
         private readonly EventCategoryEditor _categoryEditor;
+        private readonly TaskSettingsSection _tasks;
         private readonly ThemeService _theme;
         private readonly ModelInfo _model;
         private readonly MemorySwitch _memory;
@@ -46,9 +47,11 @@ namespace Athena_UI.Views
             IUserContext context,
             ChatService chat,
             Dialogs dialogs,
-            EventCategoryEditor categoryEditor)
+            EventCategoryEditor categoryEditor,
+            TaskSettingsSection tasks)
         {
             _categoryEditor = categoryEditor;
+            _tasks = tasks;
             _autonomy = autonomy;
             _categories = categories;
             _theme = theme;
@@ -64,6 +67,10 @@ namespace Athena_UI.Views
         {
             var sections = Ui.Column(16,
                 await AutonomyAsync(),
+                Section("Задачі",
+                    "Події, які програма видаляє сама. Невиконані з високим пріоритетом не видаляються: про них " +
+                    "асистент запитає. Скасувати таке видалення не можна.",
+                    [.. await _tasks.LinesAsync(Line)]),
                 await CategoriesAsync(),
                 ThemeSection(),
                 ModelSection(),

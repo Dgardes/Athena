@@ -183,7 +183,7 @@ namespace Athena_UI.Views
         }
 
         /// <summary>One action of the chat service at a time, with the waiting indicator.</summary>
-        private async void Run(Func<Task> action)
+        private async void Run(Func<Task> action, Action? then = null)
         {
             if (_busy)
                 return;
@@ -217,6 +217,7 @@ namespace Athena_UI.Views
             }
 
             await RefreshAsync();
+            then?.Invoke();
         }
 
         private static View Waiting()
@@ -274,6 +275,9 @@ namespace Athena_UI.Views
             if (entry.Text.Length > 0)
                 content.Add(Ui.Text(entry.Text, 14, user ? Colour.OnAccent : Colour.Text));
 
+            if (entry.Choices is { } choices)
+                AddChoices(content, entry, choices);
+
             var buttons = new HorizontalStackLayout { Spacing = Ui.Space };
             if (last && _chat.ProposalId is not null)
             {
@@ -298,6 +302,39 @@ namespace Athena_UI.Views
             bubble.HorizontalOptions = user ? LayoutOptions.End : LayoutOptions.Start;
             bubble.MaximumWidthRequest = 560;
             return bubble;
+        }
+
+        /// <summary>Buttons offered by a message, a few to a row.</summary>
+        private void AddChoices(VerticalStackLayout content, ChatEntry entry, List<ChatChoice> choices)
+        {
+            const int PerRow = 3;
+            foreach (var row in choices.Chunk(PerRow))
+            {
+                var line = new HorizontalStackLayout { Spacing = Ui.Space };
+                foreach (var choice in row)
+                {
+                    var button = Ui.Secondary(choice.Title, () => Choose(entry, choice));
+                    button.Themed(VisualElement.BackgroundColorProperty, Colour.Panel);
+                    SemanticProperties.SetDescription(button, $"{choice.Title}: {entry.Text}");
+                    line.Add(button);
+                }
+
+                content.Add(line);
+            }
+        }
+
+        private void Choose(ChatEntry entry, ChatChoice choice)
+        {
+            string? draft = null;
+            Run(async () => draft = await _chat.ChooseAsync(entry, choice), () =>
+            {
+                if (draft is null)
+                    return;
+
+                _input.Text = draft;
+                _input.Focus();
+                _input.CursorPosition = draft.Length;
+            });
         }
 
         private void AddDetails(VerticalStackLayout content, ChatEntry entry)

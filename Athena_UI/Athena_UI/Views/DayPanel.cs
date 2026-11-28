@@ -84,9 +84,8 @@ namespace Athena_UI.Views
 
         private View Card(CalendarEvent calendarEvent, IReadOnlyList<EventCategory> categories)
         {
-            var text = Ui.Column(2,
-                Ui.Muted($"{calendarEvent.Start:HH:mm}–{calendarEvent.End:HH:mm}"),
-                Ui.Text(calendarEvent.Title, 13, bold: true));
+            var title = Ui.Text(TaskMarks.Title(calendarEvent), 13, bold: true);
+            var text = Ui.Column(2, Ui.Muted($"{calendarEvent.Start:HH:mm}–{calendarEvent.End:HH:mm}"), title);
             if (calendarEvent.Participants.Count > 0)
                 text.Add(Ui.Muted(string.Join(", ", calendarEvent.Participants)));
 
@@ -105,6 +104,7 @@ namespace Athena_UI.Views
             content.Add(text, 1);
 
             var card = Ui.Card(content, radius: 12, padding: 12);
+            TaskMarks.Dim(calendarEvent, card, title);
             card.OnTap(async () =>
             {
                 if (await _editor.EditAsync(calendarEvent))

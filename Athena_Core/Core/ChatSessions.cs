@@ -13,7 +13,14 @@ public sealed record ChatEntry(ChatEntryKind Kind, string Text)
 
     /// <summary>Set on an error notice when the same request can safely be sent again.</summary>
     public string? RetryText { get; init; }
+
+    /// <summary>Buttons under the message, e.g. what to do with an overdue task.</summary>
+    public List<ChatChoice>? Choices { get; init; }
 }
+
+public enum ChatChoiceKind { Done, Reschedule, Delete, Ignore, MoveTo, OtherTime }
+
+public sealed record ChatChoice(string Title, ChatChoiceKind Kind, string EventId, DateTime? Start = null);
 
 public sealed record ChatSession(string Id, string Title, DateTimeOffset UpdatedAt, bool Pinned, List<ChatEntry> Entries);
 

@@ -14,7 +14,9 @@ public sealed record EventDraft(
     IReadOnlyList<string> Participants,
     int ReminderMinutes = 0,
     string? CategoryId = null,
-    string? Description = null);
+    string? Description = null,
+    TaskPriority Priority = TaskPriority.Normal,
+    bool Done = false);
 
 /// <summary>
 /// Manual changes made by the user. They go through the same module as the assistant's,
@@ -41,10 +43,18 @@ public sealed class CalendarEditor(ICalendarProvider calendar, IModuleContext mo
         if (draft.End <= draft.Start || draft.End - draft.Start > TimeSpan.FromDays(1))
             return "Кінець має бути пізніше за початок, а тривалість — не більше доби.";
 
+        var previous = draft.Id is null
+            ? null
+            : (await calendar.GetAsync(DateTime.MinValue, DateTime.MaxValue, ct)).FirstOrDefault(e => e.Id == draft.Id);
         var calendarEvent = new CalendarEvent(draft.Id ?? NewId(), title, draft.Start, draft.End, draft.Participants)
         {
             CategoryId = draft.CategoryId,
-            Description = string.IsNullOrWhiteSpace(draft.Description) ? null : draft.Description.Trim()
+            Description = string.IsNullOrWhiteSpace(draft.Description) ? null : draft.Description.Trim(),
+            Priority = draft.Priority,
+            Done = draft.Done,
+            StatusChangedAt = previous is not null && previous.Done == draft.Done
+                ? previous.StatusChangedAt
+                : clock.GetLocalNow()
         };
         if (draft.Id is null)
             await calendar.AddAsync(calendarEvent, ct);

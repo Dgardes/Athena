@@ -25,8 +25,15 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             ("duration_minutes", Integer("Тривалість у хвилинах"), true),
             ("participants", TextList("Імена учасників, крім користувача"), false),
             ("reminder_minutes_before", Integer("За скільки хвилин нагадати (типово 60, 0 — без нагадування)"), false),
-            ("category", Text("Категорія події: назва зі списку категорій у системному повідомленні"), false))
+            ("category", Text("Категорія події: назва зі списку категорій у системному повідомленні"), false),
+            ("priority", Text("Пріоритет: low, normal (типово) або high"), false))
             with { Label = "створення події" },
+        Tool("update_task",
+            "Позначити подію виконаною (чи зняти позначку) або змінити її пріоритет. Ідентифікатор береться з get_events.",
+            ("event_id", Text("Ідентифікатор події"), true),
+            ("done", Flag("true — виконано, false — зняти позначку"), false),
+            ("priority", Text("low, normal або high"), false))
+            with { Label = "позначка задачі" },
         Tool("get_events",
             "Отримати події за період (включно).",
             ("date_from", Text("Перша дата, yyyy-MM-dd"), true),
@@ -71,6 +78,7 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             "get_events" => GetEventsAsync(parameters, ct),
             "move_event" => MoveEventAsync(parameters, ctx, ct),
             "delete_event" => DeleteEventAsync(parameters, ctx, ct),
+            "update_task" => UpdateTaskAsync(parameters, ct),
             "find_free_slot" => FindFreeSlotAsync(parameters, ct),
             _ => Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"))
         };
@@ -78,7 +86,7 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
     public ActionKind? GetActionKind(string toolName) => toolName switch
     {
         "create_event" => ActionKind.CreateEvent,
-        "move_event" => ActionKind.MoveEvent,
+        "move_event" or "update_task" => ActionKind.MoveEvent,
         "delete_event" => ActionKind.DeleteEvent,
         _ => null
     };
@@ -116,6 +124,8 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             return ModuleResult.Fail($"Подію {id} не знайдено.");
         if (toolName == "delete_event")
             return ModuleResult.Ok($"видалити подію «{original.Title}» ({Show(original.Start, original.End)})");
+        if (toolName == "update_task")
+            return DescribeTask(original, parameters);
 
         var (moved, _, error) = await PlanMoveAsync(parameters, ct);
         if (error is not null && earlier.Count == 0)
@@ -159,7 +169,12 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         foreach (var name in args.StringList("participants"))
             participants.Add(await ResolveNameAsync(name, ctx, ct));
 
-        var calendarEvent = new CalendarEvent(NewId(), title, start, end, participants) { CategoryId = category?.Id };
+        var calendarEvent = new CalendarEvent(NewId(), title, start, end, participants)
+        {
+            CategoryId = category?.Id,
+            Priority = ParsePriority(args) ?? TaskPriority.Normal,
+            StatusChangedAt = clock.GetLocalNow()
+        };
         await calendar.AddAsync(calendarEvent, ct);
 
         var reminder = await AddReminderAsync(calendarEvent, args.OptionalInt("reminder_minutes_before") ?? DefaultReminderMinutes, ctx, ct);
@@ -212,8 +227,61 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             e.End,
             e.Participants,
             Category = e.CategoryId is null ? null : names.GetValueOrDefault(e.CategoryId),
-            e.Description
+            e.Description,
+            Priority = e.Priority == TaskPriority.Normal ? null : e.Priority.ToString().ToLowerInvariant(),
+            e.Done
         }));
+    }
+
+    private static TaskPriority? ParsePriority(JsonObject args)
+    {
+        if (args.OptionalString("priority") is not { } text)
+            return null;
+
+        return text.ToLowerInvariant() switch
+        {
+            "low" => TaskPriority.Low,
+            "normal" => TaskPriority.Normal,
+            "high" => TaskPriority.High,
+            _ => throw new ArgumentException($"Невідомий пріоритет: {text}. Можливі: low, normal, high.")
+        };
+    }
+
+    private static ModuleResult DescribeTask(CalendarEvent original, JsonObject parameters)
+    {
+        var parts = new List<string>();
+        if (parameters.OptionalBool("done") is { } done)
+            parts.Add(done ? "позначити виконаною" : "зняти позначку «Готово»");
+        if (ParsePriority(parameters) is { } priority)
+        {
+            var name = priority switch { TaskPriority.High => "високий", TaskPriority.Low => "низький", _ => "звичайний" };
+            parts.Add($"пріоритет — {name}");
+        }
+
+        return parts.Count == 0
+            ? ModuleResult.Fail("Не вказано, що змінити: done або priority.")
+            : ModuleResult.Ok($"«{original.Title}» ({Show(original.Start, original.End)}): {string.Join(", ", parts)}");
+    }
+
+    private async Task<ModuleResult> UpdateTaskAsync(JsonObject args, CancellationToken ct)
+    {
+        var id = args.RequiredString("event_id");
+        if (await FindEventAsync(id, ct) is not { } original)
+            return ModuleResult.Fail($"Подію {id} не знайдено.");
+
+        var done = args.OptionalBool("done");
+        var priority = ParsePriority(args);
+        if (done is null && priority is null)
+            return ModuleResult.Fail("Не вказано, що змінити: done або priority.");
+
+        var updated = original with
+        {
+            Done = done ?? original.Done,
+            Priority = priority ?? original.Priority,
+            StatusChangedAt = done is null || done == original.Done ? original.StatusChangedAt : clock.GetLocalNow()
+        };
+        await calendar.UpdateAsync(updated, ct);
+        return Result(new { updated });
     }
 
     /// <summary>The category named in the arguments, or the reason it cannot be used.</summary>

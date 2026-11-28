@@ -109,7 +109,7 @@ public class ConfirmationTests
 
         var proposal = await host.AskAsync("Запам'ятай, що Олена любить зелений чай");
 
-        Assert.StartsWith("Потрібне ваше підтвердження:", proposal.Text);
+        Assert.StartsWith("Потрібне підтвердження:", proposal.Text);
         Assert.DoesNotContain("Записала", proposal.Text);
     }
 
@@ -123,7 +123,7 @@ public class ConfirmationTests
 
         var proposal = await host.AskAsync("Видали футбол");
 
-        Assert.StartsWith("Потрібне ваше підтвердження:", proposal.Text);
+        Assert.StartsWith("Потрібне підтвердження:", proposal.Text);
         Assert.DoesNotContain("Не вдалося", proposal.Text);
     }
 

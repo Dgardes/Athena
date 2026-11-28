@@ -31,6 +31,13 @@ namespace Athena_UI.Views
             ("За місяць", 30 * 24 * 60)
         ];
 
+        private static readonly (string Title, TaskPriority Priority)[] Priorities =
+        [
+            ("Низький", TaskPriority.Low),
+            ("Звичайний", TaskPriority.Normal),
+            ("Високий", TaskPriority.High)
+        ];
+
         public Task<bool> AddAsync(DateTime day)
         {
             var now = clock.GetLocalNow().DateTime;
@@ -106,6 +113,13 @@ namespace Athena_UI.Views
         {
             var (category, selectedCategory) = await CategoryPickerAsync(existing?.CategoryId);
 
+            var priority = new Picker { ItemsSource = Priorities.Select(p => p.Title).ToList(), WidthRequest = 192 };
+            priority.SelectedIndex = Array.FindIndex(Priorities, p => p.Priority == (existing?.Priority ?? TaskPriority.Normal));
+            SemanticProperties.SetDescription(priority, "Пріоритет");
+            var done = new CheckBox { IsChecked = existing?.Done ?? false, MinimumWidthRequest = 32, WidthRequest = 32 }
+                .Themed(CheckBox.ColorProperty, Colour.Accent);
+            SemanticProperties.SetDescription(done, "Готово");
+
             var title = Ui.Input(existing?.Title, "Назва події");
             SemanticProperties.SetDescription(title, "Назва");
             var description = Ui.MultilineInput(existing?.Description, "Деталі, посилання, що взяти з собою", 64);
@@ -132,6 +146,7 @@ namespace Athena_UI.Views
                 Ui.Field("Назва", title),
                 times,
                 Ui.Field("Категорія", category),
+                Ui.Row(16, Ui.Field("Пріоритет", priority), Ui.Field("Готово", done)),
                 Ui.Field("Учасники", participants),
                 Ui.Field("Нагадати", remind),
                 Ui.Field("Опис", description));
@@ -159,7 +174,8 @@ namespace Athena_UI.Views
 
                     return editor.SaveAsync(new EventDraft(
                         existing?.Id, title.Text ?? "", begins, ends, participants.Participants.ToList(),
-                        minutes, selectedCategory(), description.Text?.Replace('\r', '\n')));
+                        minutes, selectedCategory(), description.Text?.Replace('\r', '\n'),
+                        Priorities[Math.Max(priority.SelectedIndex, 0)].Priority, done.IsChecked));
                 },
                 delete: existing is null ? null : () => editor.DeleteAsync(existing.Id),
                 deleteQuestion: $"Подію «{existing?.Title}» та її нагадування буде видалено.");

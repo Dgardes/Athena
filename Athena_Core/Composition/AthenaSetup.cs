@@ -46,6 +46,8 @@ public static class AthenaSetup
         services.AddSingleton<IStorageProvider>(sp => sp.GetRequiredService<ChangeTrackingStorage>());
         services.AddSingleton<ICalendarProvider, LocalCalendarProvider>();
         services.AddSingleton<ICalendarEditor, CalendarEditor>();
+        services.AddSingleton<TaskCleanup>();
+        services.AddSingleton<ITaskBriefing, TaskBriefing>();
         services.AddSingleton<SeedData>();
 
         services.AddSingleton<ICategoryStore, CategoryStore>();
