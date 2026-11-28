@@ -47,9 +47,52 @@ namespace Athena_UI
             resources[Colour.Line] = Color.FromArgb(palette.Line);
             resources[Colour.Danger] = Color.FromArgb(palette.Danger);
             resources[Colour.None] = Colors.Transparent;
+            Depth.Apply(IsDark);
             // Native controls (text boxes, switches, pickers) follow the system theme setting.
             app.UserAppTheme = IsDark ? AppTheme.Dark : AppTheme.Light;
         }
+    }
+
+    /// <summary>
+    /// Shadows and edges of the theme. Every panel gets a shadow of its own: one shared through
+    /// a resource, like a shadow put on a tab button, crashed the Windows app at start.
+    /// </summary>
+    public static class Depth
+    {
+        private static readonly List<WeakReference<VisualElement>> Panels = [];
+        private static bool _dark = true;
+
+        /// <summary>
+        /// A raised panel. In the dark theme depth comes from its lighter surface; the blur under
+        /// it is barely visible, otherwise it reads as an outline.
+        /// </summary>
+        public static void Raise(VisualElement panel)
+        {
+            panel.Shadow = Under();
+            Panels.RemoveAll(p => !p.TryGetTarget(out _));
+            Panels.Add(new WeakReference<VisualElement>(panel));
+        }
+
+        public static Brush DialogEdge() =>
+            new SolidColorBrush(_dark ? Colors.Transparent : Colors.Gray.WithAlpha(0.35f));
+
+        public static void Apply(bool dark)
+        {
+            _dark = dark;
+            foreach (var reference in Panels)
+            {
+                if (reference.TryGetTarget(out var panel))
+                    panel.Shadow = Under();
+            }
+        }
+
+        private static Shadow Under() => new()
+        {
+            Brush = Brush.Black,
+            Opacity = _dark ? 0.12f : 0.18f,
+            Radius = _dark ? 24 : 16,
+            Offset = new Point(0, _dark ? 2 : 4)
+        };
     }
 
     /// <summary>Resource keys of the theme colours.</summary>

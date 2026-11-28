@@ -12,6 +12,8 @@ namespace Athena_UI
     {
         private const double HourHeight = 48;
         private const double TimeColumn = 48;
+        private const double HourLabelHeight = 16;
+        private const double ScrollBarRoom = 12;
         private const int FirstVisibleHour = 7;
         private const int RemindersShown = 6;
         private const string NoCategory = "";
@@ -33,6 +35,7 @@ namespace Athena_UI
         private readonly VerticalStackLayout _filter = new() { Spacing = 0 };
         private readonly VerticalStackLayout _upcoming = new() { Spacing = Ui.Space };
         private readonly HashSet<string> _hidden = [];
+        private readonly List<(View Label, double Top)> _hourLabels = [];
 
         private DateTime _week;
         private DateTime _shownMonth;
@@ -63,6 +66,7 @@ namespace Athena_UI
             _title.VerticalOptions = LayoutOptions.Center;
 
             _scroll = new ScrollView { Content = _hours };
+            _scroll.Scrolled += (_, e) => KeepHourLabelsWhole(e.ScrollY);
             var center = Ui.Panel(Ui.Stretch(2, bar, _headers, _scroll));
 
             for (var i = 0; i < 7; i++)
@@ -133,7 +137,8 @@ namespace Athena_UI
 
         private static Grid Week()
         {
-            var grid = new Grid { ColumnSpacing = 4 };
+            // The scroll bar lies over the right edge; headers keep the same room to stay aligned.
+            var grid = new Grid { ColumnSpacing = 4, Padding = new Thickness(0, 0, ScrollBarRoom, 0) };
             grid.ColumnDefinitions.Add(new ColumnDefinition(TimeColumn));
             for (var i = 0; i < 7; i++)
                 grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
@@ -186,17 +191,27 @@ namespace Athena_UI
             return Ui.Column(0, name, add);
         }
 
-        private static View HourLabels()
+        private View HourLabels()
         {
             var labels = new AbsoluteLayout { HeightRequest = 24 * HourHeight };
+            _hourLabels.Clear();
             for (var hour = 1; hour < 24; hour++)
             {
                 var label = Ui.Muted($"{hour:00}:00", 11);
-                AbsoluteLayout.SetLayoutBounds(label, new Rect(0, hour * HourHeight - 8, TimeColumn, 16));
+                var top = hour * HourHeight - HourLabelHeight / 2;
+                AbsoluteLayout.SetLayoutBounds(label, new Rect(0, top, TimeColumn, HourLabelHeight));
                 labels.Add(label);
+                _hourLabels.Add((label, top));
             }
 
+            KeepHourLabelsWhole(_scroll.ScrollY);
             return labels;
+        }
+
+        private void KeepHourLabelsWhole(double scrollTop)
+        {
+            foreach (var (label, top) in _hourLabels)
+                label.TranslationY = WeekLayout.StickyShift(top, HourLabelHeight, scrollTop);
         }
 
         private View DayColumn(DateTime day, List<CalendarEvent> events, IReadOnlyList<EventCategory> categories)

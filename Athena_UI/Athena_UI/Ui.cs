@@ -118,7 +118,7 @@ namespace Athena_UI
         public static Border Panel(View content, double padding = 16)
         {
             var panel = Card(content, Colour.Panel, radius: 16, padding);
-            panel.Shadow = new Shadow { Brush = Brush.Black, Opacity = 0.18f, Radius = 16, Offset = new Point(0, 4) };
+            Depth.Raise(panel);
             return panel;
         }
 

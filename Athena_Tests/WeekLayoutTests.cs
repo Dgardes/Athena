@@ -4,6 +4,14 @@ namespace Athena_Tests;
 
 public class WeekLayoutTests
 {
+    [Theory]
+    [InlineData(300, 0)]
+    [InlineData(328, 0)]
+    [InlineData(334, 6)]
+    [InlineData(344, 0)]
+    public void HourLabelCutByTheTopEdgeIsMovedDown(double scrollTop, double shift) =>
+        Assert.Equal(shift, WeekLayout.StickyShift(328, 16, scrollTop));
+
     private static readonly DateTime Day = new(2026, 11, 28);
 
     private static (string Name, DateTime Start, DateTime End) Item(string name, double from, double to) =>

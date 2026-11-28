@@ -83,9 +83,10 @@ namespace Athena_UI.Views
                 ModelSection(),
                 MemorySection(),
                 await ContextAsync());
-            sections.WidthRequest = 720;
+            // The padding leaves room for the shadows of the panels, which the scroll view would cut off.
+            sections.WidthRequest = 752;
             sections.HorizontalOptions = LayoutOptions.Center;
-            sections.Padding = new Thickness(0, 0, 0, 16);
+            sections.Padding = new Thickness(16, 12, 16, 24);
             _scroll.Content = sections;
         }
 
@@ -231,13 +232,30 @@ namespace Athena_UI.Views
             return Section("Тема", null, Ui.Row(Ui.Space, Choice("Темна тема", true), Choice("Світла тема", false)));
         }
 
-        private View ModelSection() => Section("Модель",
-            "Провайдер і назва моделі задаються у файлі athena.config.json (або змінними ATHENA_PROVIDER, ATHENA_MODEL).",
-            Line("Провайдер", Ui.Text(_model.Provider)),
-            Line("Модель", Ui.Text(_model.Model)),
-            Line($"Ключ ({_model.KeyVariable})",
-                Ui.Text(_model.KeyFound ? "ключ знайдено" : "ключ не знайдено", 14,
-                    _model.KeyFound ? Colour.Accent : Colour.Danger)));
+        private View ModelSection()
+        {
+            var note = Ui.Muted(
+                "Провайдер і назва моделі задаються у файлі athena.config.json (або змінними ATHENA_PROVIDER, " +
+                $"ATHENA_MODEL). Ключ читається зі змінної середовища {_model.KeyVariable}.");
+            note.IsVisible = false;
+            Button toggle = null!;
+            toggle = Ui.Quiet("Для розробника ▾", () =>
+            {
+                note.IsVisible = !note.IsVisible;
+                toggle.Text = note.IsVisible ? "Для розробника ▴" : "Для розробника ▾";
+            });
+            toggle.HorizontalOptions = LayoutOptions.Start;
+            toggle.Padding = new Thickness(0);
+
+            return Section("Модель", null,
+                Line("Провайдер", Ui.Text(_model.Provider)),
+                Line("Модель", Ui.Text(_model.Model)),
+                Line("Ключ доступу",
+                    Ui.Text(_model.KeyFound ? "ключ знайдено" : "ключ не знайдено", 14,
+                        _model.KeyFound ? Colour.Accent : Colour.Danger)),
+                toggle,
+                note);
+        }
 
         private View MemorySection() => Section("Пам’ять",
             "Вимкнена пам’ять: асистент не отримує відомостей про вас і людей та нічого не запам’ятовує. " +

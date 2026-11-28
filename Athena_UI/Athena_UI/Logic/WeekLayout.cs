@@ -5,6 +5,13 @@ public sealed record BlockPlace<T>(T Item, double StartHour, double EndHour, int
 
 public static class WeekLayout
 {
+    /// <summary>
+    /// How far down to draw a label that the top edge of the view would cut in half, so that it
+    /// stays readable while scrolling.
+    /// </summary>
+    public static double StickyShift(double labelTop, double labelHeight, double scrollTop) =>
+        scrollTop > labelTop && scrollTop < labelTop + labelHeight ? scrollTop - labelTop : 0;
+
     /// <summary>Whether a block of this height has room for the title and the time on two lines.</summary>
     public static bool FitsTwoLines(double blockHeight) => blockHeight >= 36;
 

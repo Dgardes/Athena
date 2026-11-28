@@ -163,7 +163,7 @@ namespace Athena_UI
             card.HorizontalOptions = LayoutOptions.Center;
             card.VerticalOptions = LayoutOptions.Center;
             card.Margin = 16;
-            card.Stroke = new SolidColorBrush(Colors.Gray.WithAlpha(0.35f));
+            card.Stroke = Depth.DialogEdge();
             card.StrokeThickness = 1;
             card.StrokeShape = new RoundRectangle { CornerRadius = 16 };
 
