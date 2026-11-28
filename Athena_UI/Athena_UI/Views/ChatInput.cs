@@ -5,7 +5,7 @@ namespace Athena_UI.Views
     {
         public static Editor Create(Action send)
         {
-            var editor = Ui.MultilineInput("", "Напишіть, що зробити (Shift+Enter — новий рядок)", minHeight: 40);
+            var editor = Ui.MultilineInput("", "Напишіть, що зробити", minHeight: 40);
             SemanticProperties.SetDescription(editor, "Повідомлення");
 #if WINDOWS
             editor.HandlerChanged += (_, _) =>

@@ -17,6 +17,7 @@ namespace Athena_UI.Views
         private readonly ChatSessionStore _store;
         private readonly Dialogs _dialogs;
         private readonly DayPanel _day;
+        private readonly QuickSettings _quick;
         private readonly VerticalStackLayout _sessions = new() { Spacing = 4 };
         private readonly VerticalStackLayout _messages = new() { Spacing = Ui.Space, Padding = new Thickness(0, 0, 8, 0) };
         private readonly ScrollView _scroll;
@@ -26,8 +27,9 @@ namespace Athena_UI.Views
         private bool _busy;
         private bool _waiting;
 
-        public ChatView(ChatService chat, ChatSessionStore store, Dialogs dialogs, Navigator navigator, DayPanel day)
+        public ChatView(ChatService chat, ChatSessionStore store, Dialogs dialogs, DayPanel day, QuickSettings quick)
         {
+            _quick = quick;
             _chat = chat;
             _store = store;
             _dialogs = dialogs;
@@ -35,9 +37,7 @@ namespace Athena_UI.Views
             _chat.Changed += () => MainThread.BeginInvokeOnMainThread(Render);
 
             var start = Ui.Primary("Нова розмова", StartNew);
-            var settings = Ui.Secondary("Налаштування та дозволи", () => navigator.Go(Tab.Settings));
-            var gear = Ui.Row(4, Ui.Icon(Glyph.Settings), settings);
-            var left = Ui.Stretch(1, start, new ScrollView { Content = _sessions }, gear);
+            var left = Ui.Stretch(1, start, new ScrollView { Content = _sessions }, _quick);
 
             _scroll = new ScrollView { Content = _messages };
             _input = ChatInput.Create(Send);
@@ -100,6 +100,7 @@ namespace Athena_UI.Views
                 _sessions.Add(SessionRow(session));
             }
 
+            await _quick.RefreshAsync();
             await _day.RefreshAsync();
         }
 

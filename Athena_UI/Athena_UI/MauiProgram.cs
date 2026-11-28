@@ -58,6 +58,7 @@ namespace Athena_UI
             services.AddSingleton<Views.PersonEditor>();
             // Each screen that shows a day has its own panel: a view has one parent.
             services.AddTransient<Views.DayPanel>();
+            services.AddSingleton<Views.QuickSettings>();
 
             services.AddSingleton<Views.ChatView>();
             services.AddSingleton<CalendarPage>();

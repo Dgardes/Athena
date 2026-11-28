@@ -18,7 +18,12 @@ namespace Athena_UI.Views
             (ActionKind.Reminder, "Нагадування")
         ];
 
-        private static readonly string[] Modes = ["Питати", "Робити й дати скасувати"];
+        private static readonly (AutonomyMode Mode, string Title)[] Modes =
+        [
+            (AutonomyMode.Ask, "Питати"),
+            (AutonomyMode.Auto, "Робити й дати скасувати"),
+            (AutonomyMode.Off, "Не змінювати")
+        ];
 
         private static readonly string[] Presets =
             ["#7FAEF5", "#F2A766", "#C3A1EE", "#4FCBBE", "#F08C9B", "#E8CC5A", "#8FD174", "#B8C2CC"];
@@ -104,19 +109,35 @@ namespace Athena_UI.Views
 
         private async Task<View> AutonomyAsync()
         {
-            var lines = new List<View>();
+            var lines = new List<View>
+            {
+                Line("Загальний режим", AutonomySwitch.Create(
+                    await _autonomy.GetPresetAsync(),
+                    async preset =>
+                    {
+                        await _autonomy.SetPresetAsync(preset);
+                        await RefreshAsync();
+                    },
+                    horizontal: true))
+            };
             foreach (var (kind, title) in Actions)
             {
-                var picker = new Picker { ItemsSource = Modes, WidthRequest = 256 };
-                picker.SelectedIndex = await _autonomy.GetAsync(kind) == AutonomyMode.Ask ? 0 : 1;
+                var picker = new Picker { ItemsSource = Modes.Select(m => m.Title).ToList(), WidthRequest = 256 };
+                var current = await _autonomy.GetAsync(kind);
+                picker.SelectedIndex = Array.FindIndex(Modes, m => m.Mode == current);
                 SemanticProperties.SetDescription(picker, title);
                 picker.SelectedIndexChanged += async (_, _) =>
-                    await _autonomy.SetAsync(kind, picker.SelectedIndex == 0 ? AutonomyMode.Ask : AutonomyMode.Auto);
+                {
+                    await _autonomy.SetAsync(kind, Modes[picker.SelectedIndex].Mode);
+                    // The general mode above may have changed to or from "Власні".
+                    await RefreshAsync();
+                };
                 lines.Add(Line(title, picker));
             }
 
             return Section("Самостійність асистента",
-                "Для кожного типу дії: спершу питати або робити одразу з кнопкою «Скасувати».", [.. lines]);
+                "Загальний режим задає всі типи дій одразу. Для кожного типу: спершу питати, робити одразу " +
+                "з кнопкою «Скасувати» або не змінювати нічого.", [.. lines]);
         }
 
         private async Task<View> CategoriesAsync()

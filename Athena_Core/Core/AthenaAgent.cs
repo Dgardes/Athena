@@ -23,6 +23,8 @@ public sealed class AthenaAgent(
 {
     public const int MaxModelCalls = 6;
 
+    private const string Forbidden = "Користувач заборонив такі зміни в налаштуваннях самостійності.";
+
     private static readonly JsonSerializerOptions LogJson = new()
     {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -76,7 +78,15 @@ public sealed class AthenaAgent(
                 var results = new List<ToolResult>();
                 foreach (var call in calls)
                 {
-                    if (router.ActionKindOf(call.Name) is { } kind && await autonomy.GetAsync(kind, ct) == AutonomyMode.Ask)
+                    AutonomyMode? mode = router.ActionKindOf(call.Name) is { } kind ? await autonomy.GetAsync(kind, ct) : null;
+                    if (mode == AutonomyMode.Off)
+                    {
+                        failures.Track(call, false, Forbidden);
+                        results.Add(Failed(new ToolResult(call.Id, call.Name, false, Forbidden)));
+                        continue;
+                    }
+
+                    if (mode == AutonomyMode.Ask)
                     {
                         var proposed = await ProposeAsync(call, proposals, ct);
                         failures.Track(call, proposed.Success, proposed.Content);
