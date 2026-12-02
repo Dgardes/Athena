@@ -34,6 +34,14 @@ internal sealed class FakeLlmProvider : ILLMProvider
         return this;
     }
 
+    /// <summary>Several calls in one answer, as models often send them.</summary>
+    public FakeLlmProvider Calls(params (string Tool, string Arguments)[] calls)
+    {
+        _steps.Enqueue(_ => new ChatMessage(ChatRole.Assistant,
+            ToolCalls: calls.Select((c, i) => new ToolCall($"call-{Requests.Count}-{i}", c.Tool, (JsonObject)JsonNode.Parse(c.Arguments)!)).ToList()));
+        return this;
+    }
+
     public FakeLlmProvider Fail()
     {
         _steps.Enqueue(_ => throw new LLMException("fake failure"));

@@ -24,6 +24,19 @@ public sealed class SessionManager
     /// <summary>Facts about this conversation that the history does not show, e.g. an undo.</summary>
     public List<string> Notes { get; } = [];
 
+    private readonly List<string> _changeIds = [];
+
+    /// <summary>Change-log entries made in this conversation and not undone, oldest first.</summary>
+    public IReadOnlyList<string> ChangeIds => _changeIds;
+
+    public void AddChange(string? changeId)
+    {
+        if (changeId is not null && !_changeIds.Contains(changeId))
+            _changeIds.Add(changeId);
+    }
+
+    public void ForgetChange(string changeId) => _changeIds.Remove(changeId);
+
     public void Add(ChatMessage message) => _history.Add(message);
 
     public void Reset()
@@ -31,6 +44,7 @@ public sealed class SessionManager
         _history.Clear();
         Propose([]);
         Notes.Clear();
+        _changeIds.Clear();
     }
 
     /// <summary>

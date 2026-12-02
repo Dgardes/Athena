@@ -72,11 +72,16 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
     }
 
     public Task<ModuleResult> ExecuteAsync(string toolName, JsonObject parameters, IModuleContext ctx, CancellationToken ct = default) =>
+        ExecuteTogetherAsync(toolName, parameters, [], ctx, ct);
+
+    public Task<ModuleResult> ExecuteTogetherAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> rest, IModuleContext ctx,
+        CancellationToken ct = default) =>
         toolName switch
         {
-            "create_event" => CreateEventAsync(parameters, ctx, ct),
+            "create_event" => CreateEventAsync(parameters, rest, ctx, ct),
             "get_events" => GetEventsAsync(parameters, ct),
-            "move_event" => MoveEventAsync(parameters, ctx, ct),
+            "move_event" => MoveEventAsync(parameters, rest, ctx, ct),
             "delete_event" => DeleteEventAsync(parameters, ctx, ct),
             "update_task" => UpdateTaskAsync(parameters, ct),
             "find_free_slot" => FindFreeSlotAsync(parameters, ct),
@@ -104,8 +109,8 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             if (start < clock.GetLocalNow().DateTime)
                 return ModuleResult.Fail($"Час {Format(start)} уже минув.");
 
-            // With other changes waiting, a conflict may disappear before this one runs.
-            var conflicts = earlier.Count == 0 ? await calendar.GetAsync(start, end, ct) : [];
+            // Checked against the calendar as it will be once the other waiting changes are done.
+            var conflicts = Overlapping(await PlannedAsync(earlier, ct), start, end, exceptId: null);
             if (conflicts.Count > 0)
                 return Busy(conflicts);
 
@@ -127,24 +132,199 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
         if (toolName == "update_task")
             return DescribeTask(original, parameters);
 
-        var (moved, _, error) = await PlanMoveAsync(parameters, ct);
-        if (error is not null && earlier.Count == 0)
-            return ModuleResult.Fail(error);
+        var (moved, _, error) = await PlanMoveAsync(parameters, earlier, ct);
+        if (error is not null)
+            return error;
 
-        if (moved is not null && moved.Start == original.Start && moved.End == original.End)
+        if (moved!.Start == original.Start && moved.End == original.End)
         {
             var (category, _) = await FindCategoryAsync(parameters, ct);
             return ModuleResult.Ok($"змінити категорію «{original.Title}» на «{category!.Name}»");
         }
 
-        var target = moved is null ? "на новий час" : $"→ {Show(moved.Start, moved.End)}";
-        return ModuleResult.Ok($"перенести «{original.Title}»: {Show(original.Start, original.End)} {target}");
+        return ModuleResult.Ok($"перенести «{original.Title}»: {Show(original.Start, original.End)} → {Show(moved.Start, moved.End)}");
     }
+
+    public async Task<PendingAction?> SuggestAlternativeAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> others, IModuleContext ctx,
+        CancellationToken ct = default)
+    {
+        DateTime start;
+        TimeSpan duration;
+        string? exceptId = null;
+        IReadOnlyList<string> participants;
+        DateTime? current = null;
+        if (toolName == "create_event")
+        {
+            start = parameters.RequiredDateTime("start");
+            duration = TimeSpan.FromMinutes(parameters.OptionalInt("duration_minutes") ?? 0);
+            participants = parameters.StringList("participants");
+        }
+        else if (toolName == "move_event" && await FindEventAsync(parameters.RequiredString("event_id"), ct) is { } original)
+        {
+            (start, var end) = RequestedTime(original, parameters);
+            duration = end - start;
+            exceptId = original.Id;
+            participants = original.Participants;
+            current = original.Start;
+        }
+        else
+        {
+            return null;
+        }
+
+        if (duration <= TimeSpan.Zero || duration > TimeSpan.FromDays(1))
+            return null;
+
+        // Only a time problem has a time alternative; e.g. an unknown category stays an error.
+        var planned = await PlannedAsync(others, ct);
+        var busy = Overlapping(planned, start, start + duration, exceptId);
+        var past = start < clock.GetLocalNow().DateTime;
+        if (busy.Count == 0 && !past)
+            return null;
+
+        var window = await PreferredWindowAsync(participants, ctx, ct);
+        if (NearestFree(planned, start, duration, exceptId, window, current) is not { } slot)
+            return null;
+
+        var arguments = (JsonObject)parameters.DeepClone();
+        arguments["start"] = Format(slot);
+        if (toolName == "move_event" && arguments.OptionalString("end") is not null)
+            arguments["end"] = Format(slot + duration);
+
+        var description = await DescribeAsync(toolName, arguments, others, ct);
+        if (!description.Success)
+            return null;
+
+        var reason = past
+            ? "цей час уже минув"
+            : $"цей час зайнятий — {string.Join(", ", busy.Select(e => $"«{e.Title}»"))}";
+        return new PendingAction(toolName, arguments, $"{description.Content} (замість {Show(start, start + duration)}: {reason})");
+    }
+
+    /// <summary>
+    /// Hours that suit all participants, from their preferences in the People Graph
+    /// ("після 18:00", "до 12:00", "з 14:00 до 17:00", "12:00–14:00"). Null when nothing is known.
+    /// </summary>
+    private static async Task<(TimeSpan From, TimeSpan To)?> PreferredWindowAsync(
+        IReadOnlyList<string> participants, IModuleContext ctx, CancellationToken ct)
+    {
+        TimeSpan? from = null, to = null;
+        foreach (var name in participants)
+        {
+            var found = await ctx.CallModuleAsync(ModuleIds.People, "find_person", new JsonObject { ["query"] = name }, ct);
+            if (!found.Success || JsonNode.Parse(found.Content) is not JsonArray { Count: 1 } people
+                || people[0]?["Preferences"] is not JsonArray preferences)
+                continue;
+
+            foreach (var preference in preferences.Select(p => p?.ToString() ?? ""))
+            {
+                var (after, before) = PreferenceWindow.Parse(preference);
+                if (after is { } a && (from is null || a > from))
+                    from = a;
+                if (before is { } b && (to is null || b < to))
+                    to = b;
+            }
+        }
+
+        if (from is null && to is null)
+            return null;
+        var window = (from ?? TimeSpan.Zero, to ?? TimeSpan.FromHours(24));
+        return window.Item1 < window.Item2 ? window : null;
+    }
+
+    /// <summary>
+    /// The free start closest to the wanted one: first on the same day, then on the next days
+    /// at about the same time; later before earlier when both are as close.
+    /// </summary>
+    private DateTime? NearestFree(
+        IReadOnlyList<CalendarEvent> events, DateTime wanted, TimeSpan duration, string? exceptId,
+        (TimeSpan From, TimeSpan To)? window, DateTime? current)
+    {
+        var step = TimeSpan.FromMinutes(15);
+        var now = clock.GetLocalNow().DateTime;
+        var opens = window is { } w && w.From > DayOpens ? w.From : DayOpens;
+        var closes = window is { } v && v.To < DayCloses ? v.To : DayCloses;
+        for (var day = 0; day < 7; day++)
+        {
+            var date = wanted.Date.AddDays(day);
+            var (open, close) = (date + opens, date + closes);
+            var center = date + wanted.TimeOfDay;
+            // The wanted time may lie outside the allowed hours, so the search spans the whole day.
+            for (var k = day == 0 ? 1 : 0; k <= TimeSpan.FromDays(1) / step; k++)
+            {
+                foreach (var start in k == 0 ? [center] : new[] { center + k * step, center - k * step })
+                {
+                    // Staying where the event already is would be no move at all.
+                    if (start >= open && start + duration <= close && start >= now && start != current
+                        && Overlapping(events, start, start + duration, exceptId).Count == 0)
+                        return start;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly TimeSpan DayOpens = TimeSpan.FromHours(7);
+    private static readonly TimeSpan DayCloses = TimeSpan.FromHours(22);
+
+    /// <summary>The time move_event asks for: a missing end keeps the duration.</summary>
+    private static (DateTime Start, DateTime End) RequestedTime(CalendarEvent original, JsonObject args)
+    {
+        var start = args.OptionalString("start") is null ? original.Start : args.RequiredDateTime("start");
+        var end = args.OptionalString("end") is null ? start + (original.End - original.Start) : args.RequiredDateTime("end");
+        return (start, end);
+    }
+
+    /// <summary>The calendar as it will be once the given waiting changes are done.</summary>
+    private async Task<List<CalendarEvent>> PlannedAsync(IReadOnlyList<PendingAction> changes, CancellationToken ct)
+    {
+        var events = (await calendar.GetAsync(DateTime.MinValue, DateTime.MaxValue, ct)).ToList();
+        foreach (var change in changes)
+        {
+            try
+            {
+                var args = change.Arguments;
+                switch (change.ToolName)
+                {
+                    case "create_event":
+                        var start = args.RequiredDateTime("start");
+                        events.Add(new CalendarEvent("", args.RequiredString("title"), start,
+                            start.AddMinutes(args.OptionalInt("duration_minutes") ?? 0), []));
+                        break;
+                    case "move_event" or "delete_event":
+                        var index = events.FindIndex(e => e.Id == args.RequiredString("event_id"));
+                        if (index < 0)
+                            break;
+                        if (change.ToolName == "delete_event")
+                        {
+                            events.RemoveAt(index);
+                            break;
+                        }
+                        var (newStart, newEnd) = RequestedTime(events[index], args);
+                        events[index] = events[index] with { Start = newStart, End = newEnd };
+                        break;
+                }
+            }
+            catch (ArgumentException)
+            {
+                // A change with broken arguments will fail on its own; it frees or takes nothing.
+            }
+        }
+
+        return events;
+    }
+
+    private static List<CalendarEvent> Overlapping(IEnumerable<CalendarEvent> events, DateTime start, DateTime end, string? exceptId) =>
+        events.Where(e => e.Id != exceptId && e.Start < end && e.End > start).OrderBy(e => e.Start).ToList();
 
     private static string Show(DateTime start, DateTime end) =>
         $"{start.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}–{end.ToString("HH:mm", CultureInfo.InvariantCulture)}";
 
-    private async Task<ModuleResult> CreateEventAsync(JsonObject args, IModuleContext ctx, CancellationToken ct)
+    /// <param name="rest">Changes done right after this one and assumed done; empty for a single call.</param>
+    private async Task<ModuleResult> CreateEventAsync(
+        JsonObject args, IReadOnlyList<PendingAction> rest, IModuleContext ctx, CancellationToken ct)
     {
         var title = args.RequiredString("title");
         var start = args.RequiredDateTime("start");
@@ -157,7 +337,7 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
             return ModuleResult.Fail($"Час {Format(start)} уже минув.");
 
         var end = start.AddMinutes(minutes);
-        var conflicts = await calendar.GetAsync(start, end, ct);
+        var conflicts = Overlapping(await PlannedAsync(rest, ct), start, end, exceptId: null);
         if (conflicts.Count > 0)
             return Busy(conflicts);
 
@@ -298,52 +478,54 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
     }
 
     /// <summary>All checks run before anything changes, so a refused move leaves the event as it was.</summary>
-    private async Task<ModuleResult> MoveEventAsync(JsonObject args, IModuleContext ctx, CancellationToken ct)
+    /// <param name="rest">Changes done right after this one and assumed done; empty for a single call.</param>
+    private async Task<ModuleResult> MoveEventAsync(
+        JsonObject args, IReadOnlyList<PendingAction> rest, IModuleContext ctx, CancellationToken ct)
     {
-        var (moved, original, error) = await PlanMoveAsync(args, ct);
+        var (moved, original, error) = await PlanMoveAsync(args, rest, ct);
         if (error is not null)
-            return ModuleResult.Fail(error);
+            return error;
 
         await calendar.UpdateAsync(moved!, ct);
         await MoveRemindersAsync(moved!, moved!.Start - original!.Start, ctx, ct);
         return Result(new { moved });
     }
 
-    private async Task<(CalendarEvent? Moved, CalendarEvent? Original, string? Error)> PlanMoveAsync(
-        JsonObject args, CancellationToken ct)
+    /// <param name="others">Waiting changes assumed done when looking for conflicts; empty when running.</param>
+    private async Task<(CalendarEvent? Moved, CalendarEvent? Original, ModuleResult? Error)> PlanMoveAsync(
+        JsonObject args, IReadOnlyList<PendingAction> others, CancellationToken ct)
     {
         var id = args.RequiredString("event_id");
         var original = await FindEventAsync(id, ct);
         if (original is null)
-            return (null, null, $"Подію {id} не знайдено.");
+            return (null, null, ModuleResult.Fail($"Подію {id} не знайдено."));
 
-        var start = args.OptionalString("start") is null ? original.Start : args.RequiredDateTime("start");
-        var end = args.OptionalString("end") is null ? start + (original.End - original.Start) : args.RequiredDateTime("end");
+        var (start, end) = RequestedTime(original, args);
         var now = clock.GetLocalNow().DateTime;
         var (category, unknown) = await FindCategoryAsync(args, ct);
         if (unknown is not null)
-            return (null, null, unknown);
+            return (null, null, ModuleResult.Fail(unknown));
 
         var categoryId = category?.Id ?? original.CategoryId;
         if (start == original.Start && end == original.End)
         {
             // Only the category changes, so the time rules do not apply.
             return categoryId == original.CategoryId
-                ? (null, null, "Новий час не відрізняється від поточного.")
+                ? (null, null, ModuleResult.Fail("Новий час не відрізняється від поточного."))
                 : (original with { CategoryId = categoryId }, original, null);
         }
 
         if (end <= start || end - start > TimeSpan.FromDays(1))
-            return (null, null, "Кінець має бути пізніше за початок, а тривалість — не більше доби.");
+            return (null, null, ModuleResult.Fail("Кінець має бути пізніше за початок, а тривалість — не більше доби."));
         // An event that has already begun may keep its start, e.g. when it is extended.
         if (start != original.Start && start < now)
-            return (null, null, $"Час {Format(start)} уже минув.");
+            return (null, null, ModuleResult.Fail($"Час {Format(start)} уже минув."));
         if (end <= now)
-            return (null, null, $"Час {Format(end)} уже минув.");
+            return (null, null, ModuleResult.Fail($"Час {Format(end)} уже минув."));
 
-        var conflicts = (await calendar.GetAsync(start, end, ct)).Where(e => e.Id != id).ToList();
+        var conflicts = Overlapping(await PlannedAsync(others, ct), start, end, id);
         return conflicts.Count > 0
-            ? (null, null, BusyText(conflicts))
+            ? (null, null, Busy(conflicts))
             : (original with { Start = start, End = end, CategoryId = categoryId }, original, null);
     }
 
@@ -353,7 +535,8 @@ public sealed class CalendarModule(ICalendarProvider calendar, TimeProvider cloc
     private static string BusyText(IEnumerable<CalendarEvent> conflicts) =>
         $"Час зайнятий: {string.Join("; ", conflicts.Select(e => $"{e.Title} ({Format(e.Start)}–{e.End:HH:mm})"))}.";
 
-    private static ModuleResult Busy(IEnumerable<CalendarEvent> conflicts) => ModuleResult.Fail(BusyText(conflicts));
+    /// <summary>Blocked: another change of the same request may free the time.</summary>
+    private static ModuleResult Busy(IEnumerable<CalendarEvent> conflicts) => ModuleResult.FailBlocked(BusyText(conflicts));
 
     /// <summary>Reminders of the event keep their distance to its start.</summary>
     private async Task MoveRemindersAsync(CalendarEvent moved, TimeSpan shift, IModuleContext ctx, CancellationToken ct)

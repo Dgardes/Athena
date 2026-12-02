@@ -24,6 +24,7 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<ITaskSettings, StoredTaskSettings>();
         services.AddSingleton<ICharacterSettings, StoredCharacterSettings>();
         services.AddSingleton<ChangeLog>();
+        services.AddSingleton<IModule, ChangesModule>();
         services.AddSingleton<MemoryInjector>();
         services.AddSingleton<AthenaAgent>();
         services.AddSingleton<ChatSessionStore>();

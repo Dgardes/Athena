@@ -74,9 +74,17 @@ public sealed record Episode(DateTimeOffset Timestamp, string UserText, string A
 
 public sealed record ModuleResult(bool Success, string Content)
 {
+    /// <summary>
+    /// Failed only because of the current data, e.g. the time is busy; another change of the same
+    /// request may make it possible, so the agent tries it again after the others.
+    /// </summary>
+    public bool Blocked { get; init; }
+
     public static ModuleResult Ok(string content) => new(true, content);
 
     public static ModuleResult Fail(string error) => new(false, error);
+
+    public static ModuleResult FailBlocked(string error) => new(false, error) { Blocked = true };
 }
 
 public sealed record CalendarEvent(

@@ -14,6 +14,8 @@ const string Usage =
       --db <шлях>           файл бази (типово %LOCALAPPDATA%\Athena\athena.db)
       --now <дата-час>      умовний поточний час, наприклад 2026-11-26T09:00
       --ask <текст>         виконати запит і вийти (можна вказати кілька разів)
+      --demo-seed [дата]    створити заново базу з демо-даними відносно дати yyyy-MM-dd (типово сьогодні) і вийти;
+                            основну базу перезаписує лише з --force
     Команди в чаті: /reset — нова розмова, /undo — скасувати останні зміни асистента,
     /settings — самостійність асистента, /set <дія> ask|auto|off — змінити її, /exit — вихід.
     """;
@@ -27,6 +29,8 @@ var withMemory = true;
 var databasePath = AthenaSetup.DefaultDatabasePath;
 DateTime? now = null;
 var questions = new List<string>();
+DateOnly? demoDay = null;
+var force = false;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -37,11 +41,27 @@ for (var i = 0; i < args.Length; i++)
         case "--db" when i + 1 < args.Length: databasePath = args[++i]; break;
         case "--now" when i + 1 < args.Length: now = DateTime.Parse(args[++i], CultureInfo.InvariantCulture); break;
         case "--ask" when i + 1 < args.Length: questions.Add(args[++i]); break;
+        case "--force": force = true; break;
+        case "--demo-seed":
+            demoDay = DateOnly.FromDateTime(DateTime.Today);
+            if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                if (!DateOnly.TryParseExact(args[++i], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+                {
+                    Console.WriteLine($"Некоректна дата: {args[i]}. Формат: yyyy-MM-dd.");
+                    return 1;
+                }
+                demoDay = day;
+            }
+            break;
         default:
             Console.WriteLine(Usage);
             return args[i] is "--help" or "-h" ? 0 : 1;
     }
 }
+
+if (demoDay is { } dayX)
+    return await DemoSeedAsync(dayX);
 
 try
 {
@@ -161,6 +181,48 @@ catch (Exception ex) when (ex is InvalidOperationException or IOException)
 {
     Console.WriteLine($"Помилка запуску: {ex.Message}");
     return 1;
+}
+
+// Recreates the database with the demo data; no model or key is needed.
+async Task<int> DemoSeedAsync(DateOnly dayX)
+{
+    if (databasePath == SqliteStorageProvider.InMemory)
+    {
+        Console.WriteLine("Для --demo-seed потрібен файл бази: --db <шлях> або ATHENA_DB.");
+        return 1;
+    }
+
+    var fullPath = Path.GetFullPath(databasePath);
+    if (!force && string.Equals(fullPath, Path.GetFullPath(AthenaSetup.MainDatabasePath), StringComparison.OrdinalIgnoreCase))
+    {
+        Console.WriteLine($"Увага: {fullPath} — основна база, демо-дані її перезаписали б. " +
+            "Вкажіть інший файл (--db або ATHENA_DB) або додайте --force.");
+        return 1;
+    }
+
+    try
+    {
+        foreach (var file in new[] { fullPath, fullPath + "-wal", fullPath + "-shm", fullPath + "-journal" })
+            File.Delete(file);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(new ReferenceClock(now ?? dayX.ToDateTime(TimeOnly.FromDateTime(DateTime.Now))));
+        services.AddAthena(fullPath, withMemory: true);
+        await using (var provider = services.BuildServiceProvider())
+            await provider.GetRequiredService<DemoSeedData>().SeedAsync(dayX);
+
+        var first = DemoSeedData.FirstDay(dayX);
+        Console.WriteLine($"Демо-базу створено: {fullPath}");
+        Console.WriteLine($"День Х: {dayX:yyyy-MM-dd} ({dayX.DayOfWeek}), розклад {first:dd.MM}–{first.AddDays(13):dd.MM}.");
+        Console.WriteLine($"Сценарій: dotnet run --project Athena_Console -- --db \"{fullPath}\" --now {dayX:yyyy-MM-dd}T15:00");
+        Console.WriteLine($"Застосунок: $env:ATHENA_DB = \"{fullPath}\"");
+        return 0;
+    }
+    catch (IOException ex)
+    {
+        Console.WriteLine($"Не вдалося створити базу: {ex.Message}");
+        return 1;
+    }
 }
 
 internal sealed class ConsoleNotificationService : INotificationService

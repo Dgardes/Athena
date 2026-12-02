@@ -14,6 +14,9 @@ namespace Athena_UI
         private const double TimeColumn = 48;
         private const double HourLabelHeight = 16;
         private const double ScrollBarRoom = 12;
+
+        /// <summary>Room for the side panel's scroll bar at its full width (with the mouse over it).</summary>
+        private const double SideScrollBarRoom = 20;
         private const int FirstVisibleHour = 7;
         private const int RemindersShown = 6;
         private const string NoCategory = "";
@@ -86,16 +89,16 @@ namespace Athena_UI
             monthBar.Add(Ui.IconButton(Glyph.ChevronLeft, "Попередній місяць", () => ShowMonth(_shownMonth.AddMonths(-1))), 1);
             monthBar.Add(Ui.IconButton(Glyph.ChevronRight, "Наступний місяць", () => ShowMonth(_shownMonth.AddMonths(1))), 2);
 
-            var right = new ScrollView
-            {
-                Content = Ui.Column(16,
-                    monthBar,
-                    _month,
-                    Ui.Heading("Категорії"),
-                    _filter,
-                    Ui.Heading("Найближчі нагадування"),
-                    _upcoming)
-            };
+            var sideContent = Ui.Column(16,
+                monthBar,
+                _month,
+                Ui.Heading("Категорії"),
+                _filter,
+                Ui.Heading("Найближчі нагадування"),
+                _upcoming);
+            // The scroll bar lies over the right edge and widens under the mouse, so the content keeps clear of it.
+            sideContent.Padding = new Thickness(0, 0, SideScrollBarRoom, 0);
+            var right = new ScrollView { Content = sideContent };
 
             Content = new SideLayout(null, center, right);
         }

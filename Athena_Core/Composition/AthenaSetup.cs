@@ -49,6 +49,7 @@ public static class AthenaSetup
         services.AddSingleton<TaskCleanup>();
         services.AddSingleton<ITaskBriefing, TaskBriefing>();
         services.AddSingleton<SeedData>();
+        services.AddSingleton<DemoSeedData>();
 
         services.AddSingleton<ICategoryStore, CategoryStore>();
         services.AddSingleton<CalendarModule>();
@@ -81,7 +82,9 @@ public static class AthenaSetup
 
     /// <summary>ATHENA_DB points both clients at another database, e.g. a throwaway one for testing.</summary>
     public static string DefaultDatabasePath =>
-        Environment.GetEnvironmentVariable("ATHENA_DB") is { Length: > 0 } path
-            ? path
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Athena", "athena.db");
+        Environment.GetEnvironmentVariable("ATHENA_DB") is { Length: > 0 } path ? path : MainDatabasePath;
+
+    /// <summary>The user's own database, whatever ATHENA_DB says.</summary>
+    public static string MainDatabasePath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Athena", "athena.db");
 }

@@ -146,9 +146,7 @@ public sealed class GeminiProvider(HttpClient http, ProviderOptions options) : I
             }
         }
 
-        if (calls.Count == 0 && text.Length == 0)
-            throw new LLMException($"Gemini повернув порожню відповідь (finishReason: {candidate["finishReason"]}).");
-
+        // An empty answer is returned as such: the agent asks once more and then explains it to the user.
         var usage = body["usageMetadata"];
         var message = new ChatMessage(
             ChatRole.Assistant,

@@ -64,6 +64,9 @@ public sealed class ChatService(
         _entries.AddRange(found.Entries);
         foreach (var message in ChatSessionStore.ToHistory(found.Entries))
             session.Add(message);
+        // So that "undo everything" in a reopened conversation still knows what it changed.
+        foreach (var entry in found.Entries)
+            session.AddChange(entry.ChangeId);
     }
 
     public async Task DeleteAsync(string id, CancellationToken ct = default)
@@ -294,6 +297,13 @@ public sealed class ChatService(
             ChangeId = response.ChangeId
         });
         ProposalId = response.ProposalId;
+
+        // Changes the assistant undid on request lose their "Скасувати" button, as after pressing it.
+        for (var i = 0; i < _entries.Count; i++)
+        {
+            if (_entries[i].ChangeId is { } id && !session.ChangeIds.Contains(id))
+                _entries[i] = _entries[i] with { ChangeId = null };
+        }
     }
 
     private async Task SaveAsync(CancellationToken ct)

@@ -45,6 +45,24 @@ public sealed class Router
             ? ExecuteSafelyAsync(module, toolName, parameters, ctx, ct)
             : Task.FromResult(ModuleResult.Fail($"Невідомий інструмент: {toolName}"));
 
+    /// <summary>See <see cref="IChangingModule.ExecuteTogetherAsync"/>.</summary>
+    public async Task<ModuleResult> DispatchTogetherAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> rest, IModuleContext ctx,
+        CancellationToken ct = default)
+    {
+        if (_toolOwners.GetValueOrDefault(toolName) is not IChangingModule module || !IsAvailable(module))
+            return await DispatchAsync(toolName, parameters, ctx, ct);
+
+        try
+        {
+            return await module.ExecuteTogetherAsync(toolName, parameters, rest, ctx, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return ModuleResult.Fail($"Помилка інструмента {toolName}: {ex.Message}");
+        }
+    }
+
     public ActionKind? ActionKindOf(string toolName) =>
         (_toolOwners.GetValueOrDefault(toolName) as IChangingModule)?.GetActionKind(toolName);
 
@@ -59,6 +77,22 @@ public sealed class Router
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return ModuleResult.Fail($"Помилка інструмента {toolName}: {ex.Message}");
+        }
+    }
+
+    public async Task<PendingAction?> SuggestAlternativeAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> others, IModuleContext ctx,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            return _toolOwners.GetValueOrDefault(toolName) is IChangingModule module && IsAvailable(module)
+                ? await module.SuggestAlternativeAsync(toolName, parameters, others, ctx, ct)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
         }
     }
 

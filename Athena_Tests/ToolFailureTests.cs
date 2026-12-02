@@ -70,5 +70,9 @@ public class ToolFailureTests
 
         Assert.Contains("створення події «Робота»", response.Text);
         Assert.DoesNotContain("«Дзвінок»", response.Text);
+        // The failed change also gets the closest workable time, to be confirmed.
+        // 09:00–13:00 is past or busy (classes 10:00–13:00), so the closest free hour is 13:00.
+        Assert.Contains("нова подія «Робота»: 26.11 13:00–14:00 (замість 26.11 08:00–09:00: цей час уже минув)", response.Text);
+        Assert.NotNull(response.ProposalId);
     }
 }

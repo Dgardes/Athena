@@ -60,9 +60,30 @@ public interface IChangingModule : IModule
     /// Says in the user's language what the call would change, without changing anything.
     /// Fails when the call cannot be executed.
     /// </summary>
-    /// <param name="earlier">Calls already waiting for confirmation; they will be executed first.</param>
+    /// <param name="earlier">
+    /// Other calls waiting for confirmation together with this one; the check assumes they are done.
+    /// </param>
     Task<ModuleResult> DescribeAsync(
         string toolName, JsonObject parameters, IReadOnlyList<PendingAction> earlier, CancellationToken ct = default);
+
+    /// <summary>
+    /// For a call that cannot be done (e.g. its time is busy once the other changes are done, or
+    /// already past): the closest call that would work, to offer to the user instead. Null when there is none.
+    /// </summary>
+    Task<PendingAction?> SuggestAlternativeAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> others, IModuleContext ctx,
+        CancellationToken ct = default) =>
+        Task.FromResult<PendingAction?>(null);
+
+    /// <summary>
+    /// Runs one of several changes that only fit as a whole (e.g. two events swap places): the
+    /// <paramref name="rest"/>, done right after it, is assumed done, as if those items were taken
+    /// off and put back one by one. The agent calls it only after checking the whole set.
+    /// </summary>
+    Task<ModuleResult> ExecuteTogetherAsync(
+        string toolName, JsonObject parameters, IReadOnlyList<PendingAction> rest, IModuleContext ctx,
+        CancellationToken ct = default) =>
+        ExecuteAsync(toolName, parameters, ctx, ct);
 }
 
 /// <summary>A module that belongs to long-term memory and is left out when memory is switched off.</summary>

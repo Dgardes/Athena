@@ -7,8 +7,8 @@ namespace Athena_Core.Modules;
 /// <summary>Test data for the demo and the experiment; calendar dates are relative to the current week.</summary>
 public sealed class SeedData(IStorageProvider storage, ICalendarProvider calendar, TimeProvider clock, ICategoryStore categories)
 {
-    private const string MarkerKey = "meta/seeded";
-    private const string CategorizedKey = "meta/seed-categories";
+    internal const string MarkerKey = "meta/seeded";
+    internal const string CategorizedKey = "meta/seed-categories";
 
     public async Task EnsureSeededAsync(CancellationToken ct = default)
     {
@@ -78,7 +78,8 @@ public sealed class SeedData(IStorageProvider storage, ICalendarProvider calenda
         _ => "cat-study"
     };
 
-    private static IEnumerable<Person> People() =>
+    /// <summary>Also used by DemoSeedData.</summary>
+    internal static IEnumerable<Person> People() =>
     [
         new("p-vadym", "Вадим Коваленко", Telegram: "@vadym_k", Phone: "+380 50 111 22 33",
             Notes: "Замовник вебзастосунку для обліку складу")
@@ -151,7 +152,7 @@ public sealed class SeedData(IStorageProvider storage, ICalendarProvider calenda
         (11, "12:00", "13:00", "Обід із Софією", ["Софія Лисенко"])
     ];
 
-    private static IEnumerable<(int DaysAgo, string User, string Assistant)> Episodes() =>
+    internal static IEnumerable<(int DaysAgo, string User, string Assistant)> Episodes() =>
     [
         (9, "Вадим просив показати йому демо модуля звітів, коли той буде готовий.",
             "Занотовано: Вадим чекає на демонстрацію модуля звітів (година, увечері)."),

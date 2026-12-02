@@ -69,14 +69,22 @@ public sealed class PeopleModule(
             lines.Add("Збирання контексту користувача вимкнено: не викликай save_user_fact.");
 
         var today = clock.GetLocalNow().DateTime.Date;
-        var birthdays = (await GetAllAsync(ct))
+        var people = await GetAllAsync(ct);
+        // A request about certain people hears only about their birthdays: the model once gave
+        // another person's coming birthday to the person the user asked about.
+        var tokens = TextMatching.Tokenize(query);
+        var named = people.Where(p => IsMentioned(p, tokens)).ToList();
+        var birthdays = (named.Count > 0 ? named : people)
             .Select(p => (p.Name, Days: PeopleBrowser.DaysToBirthday(p, today)))
             .Where(p => p.Days <= BirthdayDays)
             .OrderBy(p => p.Days)
             .Select(p => $"{p.Name} — {today.AddDays(p.Days).ToString("d MMMM", Culture)}")
             .ToList();
+        // Kept apart from the people of the request and tied to names explicitly: the model once
+        // gave the birthday of the only person listed here to the person the user asked about.
         if (birthdays.Count > 0)
-            lines.Add($"Дні народження в найближчі {BirthdayDays} днів: {string.Join("; ", birthdays)}.");
+            lines.Add($"Дні народження в найближчі {BirthdayDays} днів (лише в цих людей, ні в кого іншого): " +
+                $"{string.Join("; ", birthdays)}. Не приписуй цю дату іншій людині.");
 
         return lines.Count == 0 ? null : string.Join('\n', lines);
     }
@@ -114,8 +122,11 @@ public sealed class PeopleModule(
             var matches = await FindByNameAsync(name, ct);
             var proposedNow = matches.Count == 0 && earlier.Any(a => a.ToolName == "save_person"
                 && string.Equals(a.Arguments.OptionalString("name"), name, StringComparison.OrdinalIgnoreCase));
+            // An unknown person may still be added by another change of the same request.
             if (matches.Count != 1 && !proposedNow)
-                return ModuleResult.Fail(NotUnique(name, matches.Count));
+                return matches.Count == 0
+                    ? ModuleResult.FailBlocked(NotUnique(name, 0))
+                    : ModuleResult.Fail(NotUnique(name, matches.Count));
 
             return ModuleResult.Ok($"новий факт про «{(proposedNow ? name : matches[0].Name)}»: {fact}");
         }
@@ -392,7 +403,9 @@ public sealed class PeopleModule(
         var fact = args.RequiredString("fact");
         var matches = await FindByNameAsync(name, ct);
         if (matches.Count != 1)
-            return ModuleResult.Fail(NotUnique(name, matches.Count));
+            return matches.Count == 0
+                ? ModuleResult.FailBlocked(NotUnique(name, 0))
+                : ModuleResult.Fail(NotUnique(name, matches.Count));
 
         var person = matches[0] with { UpdatedAt = clock.GetLocalNow() };
         person.Preferences.Add(fact);
